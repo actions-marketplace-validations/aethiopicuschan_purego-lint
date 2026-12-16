@@ -1,4 +1,4 @@
-package lint
+package lint_test
 
 import (
 	"fmt"
@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/aethiopicuschan/purego-lint/pkg/config"
+	"github.com/aethiopicuschan/purego-lint/pkg/lint"
 	"github.com/aethiopicuschan/purego-lint/pkg/rule"
 )
 
@@ -49,9 +50,9 @@ func linux(cgo bool, enable ...rule.ID) *config.Config {
 	return c
 }
 
-func run(t *testing.T, dir string, c *config.Config, patterns ...string) *Result {
+func run(t *testing.T, dir string, c *config.Config, patterns ...string) *lint.Result {
 	t.Helper()
-	r, err := Run(t.Context(), Options{Dir: dir, Config: c, Patterns: patterns})
+	r, err := lint.Run(t.Context(), lint.Options{Dir: dir, Config: c, Patterns: patterns})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +60,7 @@ func run(t *testing.T, dir string, c *config.Config, patterns ...string) *Result
 }
 
 // expect compares violations, written as "rule package file:line".
-func expect(t *testing.T, r *Result, want ...string) {
+func expect(t *testing.T, r *lint.Result, want ...string) {
 	t.Helper()
 	if len(r.Errors) > 0 {
 		t.Errorf("unexpected errors: %+v", r.Errors)
@@ -217,7 +218,7 @@ func TestFilesMode(t *testing.T) {
 		"no-c-source example.com/m/a a.h:0",
 		"no-assembly example.com/m/asm asm_riscv64.s:0",
 	)
-	if _, err := Run(t.Context(), Options{Dir: dir, Config: c, Patterns: []string{"./a"}}); err == nil {
+	if _, err := lint.Run(t.Context(), lint.Options{Dir: dir, Config: c, Patterns: []string{"./a"}}); err == nil {
 		t.Error("files mode accepted a pattern")
 	}
 }
@@ -251,7 +252,7 @@ func TestIncompleteInspection(t *testing.T) {
 	t.Run("unknown target", func(t *testing.T) {
 		c := linux(false)
 		c.Targets[0].GOOS = "linx"
-		_, err := Run(t.Context(), Options{Dir: module(t, map[string]string{"a.go": "package m\n"}), Config: c})
+		_, err := lint.Run(t.Context(), lint.Options{Dir: module(t, map[string]string{"a.go": "package m\n"}), Config: c})
 		if err == nil || !strings.Contains(err.Error(), "unsupported target linx/amd64") {
 			t.Errorf("err = %v", err)
 		}

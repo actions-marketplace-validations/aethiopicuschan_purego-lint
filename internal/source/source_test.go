@@ -1,10 +1,12 @@
-package source
+package source_test
 
 import (
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/aethiopicuschan/purego-lint/internal/source"
 )
 
 func TestIgnoreComments(t *testing.T) {
@@ -33,7 +35,7 @@ func TestIgnoreComments(t *testing.T) {
 			if err := os.WriteFile(path, []byte("package x\n\n"+tt.src), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			imports, err := Imports(path)
+			imports, err := source.Imports(path)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -1,4 +1,4 @@
-package config
+package config_test
 
 import (
 	"os"
@@ -6,11 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/aethiopicuschan/purego-lint/pkg/config"
 	"github.com/aethiopicuschan/purego-lint/pkg/rule"
 )
 
 func TestParse(t *testing.T) {
-	c, err := Parse(strings.NewReader(`
+	c, err := config.Parse(strings.NewReader(`
 version: 1
 mode: files
 dependencies: false
@@ -25,7 +26,7 @@ exceptions:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Mode != ModeFiles || c.Dependencies || len(c.Targets) != 1 || c.Targets[0].Cgo {
+	if c.Mode != config.ModeFiles || c.Dependencies || len(c.Targets) != 1 || c.Targets[0].Cgo {
 		t.Errorf("unexpected config: %+v", c)
 	}
 	for id, want := range map[rule.ID]bool{
@@ -38,11 +39,11 @@ exceptions:
 }
 
 func TestParseDefaults(t *testing.T) {
-	c, err := Parse(strings.NewReader("version: 1\nmode:\ndependencies:\n"))
+	c, err := config.Parse(strings.NewReader("version: 1\nmode:\ndependencies:\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Mode != ModeBuild || !c.Dependencies || !c.Enabled(rule.NoCgo) {
+	if c.Mode != config.ModeBuild || !c.Dependencies || !c.Enabled(rule.NoCgo) {
 		t.Errorf("unexpected defaults: %+v", c)
 	}
 }
@@ -74,7 +75,7 @@ func TestParseErrors(t *testing.T) {
 		"two documents":     {"version: 1\n---\nversion: 1", "only one YAML document"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := Parse(strings.NewReader(tt.in))
+			_, err := config.Parse(strings.NewReader(tt.in))
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("got error %v, want it to contain %q", err, tt.want)
 			}
@@ -93,7 +94,7 @@ func TestExceptionMatches(t *testing.T) {
 		{"example.com/a/...", "example.com/a/b/c", true},
 		{"example.com/a/...", "example.com/ab", false},
 	} {
-		e := Exception{Rule: rule.NoCgo, Package: tt.pattern}
+		e := config.Exception{Rule: rule.NoCgo, Package: tt.pattern}
 		if got := e.Matches(rule.NoCgo, tt.pkg); got != tt.want {
 			t.Errorf("%q matches %q = %v, want %v", tt.pattern, tt.pkg, got, tt.want)
 		}
@@ -115,14 +116,14 @@ func TestFind(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(filepath.Join(root, FileName))
+	write(filepath.Join(root, config.FileName))
 	write(filepath.Join(root, "mod", "go.mod"))
-	if got, err := Find(sub); err != nil || got != "" {
+	if got, err := config.Find(sub); err != nil || got != "" {
 		t.Errorf("Find crossed the module root: %q, %v", got, err)
 	}
-	want := filepath.Join(root, "mod", FileName)
+	want := filepath.Join(root, "mod", config.FileName)
 	write(want)
-	if got, err := Find(sub); err != nil || got != want {
+	if got, err := config.Find(sub); err != nil || got != want {
 		t.Errorf("Find = %q, %v, want %q", got, err, want)
 	}
 }
@@ -148,7 +149,7 @@ func TestExcludeMatchesFile(t *testing.T) {
 		{"x/**/y/*.go", "x/1/y/2/y/a.go", true},
 		{"**", "x/a.go", true},
 	} {
-		if got := (Exclude{Files: []string{tt.pattern}}).MatchesFile(tt.name); got != tt.want {
+		if got := (config.Exclude{Files: []string{tt.pattern}}).MatchesFile(tt.name); got != tt.want {
 			t.Errorf("%q matches %q = %v, want %v", tt.pattern, tt.name, got, tt.want)
 		}
 	}
@@ -163,7 +164,7 @@ func TestAllRules(t *testing.T) {
 		"{no-cgo: false, no-assembly: true, all: true}": always,
 		"{all: false}":                                  byDefault,
 	} {
-		c, err := Parse(strings.NewReader("version: 1\nrules: " + in))
+		c, err := config.Parse(strings.NewReader("version: 1\nrules: " + in))
 		if err != nil {
 			t.Errorf("%s: %v", in, err)
 			continue

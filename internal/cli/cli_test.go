@@ -1,4 +1,4 @@
-package cli
+package cli_test
 
 import (
 	"bytes"
@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/aethiopicuschan/purego-lint/internal/cli"
 	"github.com/aethiopicuschan/purego-lint/pkg/lint"
 )
 
@@ -24,7 +25,7 @@ func TestRun(t *testing.T) {
 	run := func(wantCode int, args ...string) (string, string) {
 		t.Helper()
 		var stdout, stderr bytes.Buffer
-		if code := Run(t.Context(), dir, args, &stdout, &stderr); code != wantCode {
+		if code := cli.Run(t.Context(), dir, args, &stdout, &stderr); code != wantCode {
 			t.Errorf("%q: exit code %d, want %d\n%s%s", args, code, wantCode, &stdout, &stderr)
 		}
 		return stdout.String(), stderr.String()
@@ -32,29 +33,29 @@ func TestRun(t *testing.T) {
 
 	write("go.mod", "module example.com/m\n\ngo 1.21\n")
 	write("a.go", "package m\n\nimport _ \"unsafe\"\n")
-	run(ExitOK)
-	run(ExitOK, "-h")
-	run(ExitError, "-format", "xml")
-	run(ExitError, "-config", "missing.yaml")
+	run(cli.ExitOK)
+	run(cli.ExitOK, "-h")
+	run(cli.ExitError, "-format", "xml")
+	run(cli.ExitError, "-config", "missing.yaml")
 
 	write(".purego.yaml", "version: 1\nrules: {no-unsafe: true}\n")
-	stdout, _ := run(ExitViolations)
+	stdout, _ := run(cli.ExitViolations)
 	if want := "a.go:3:8: import \"unsafe\" is not allowed (no-unsafe)\n"; !strings.HasPrefix(stdout, want) {
 		t.Errorf("stdout = %q, want prefix %q", stdout, want)
 	}
-	stdout, _ = run(ExitViolations, "-format", "json")
+	stdout, _ = run(cli.ExitViolations, "-format", "json")
 	var r lint.Result
 	if err := json.Unmarshal([]byte(stdout), &r); err != nil || len(r.Violations) != 1 {
 		t.Errorf("JSON output: %v\n%s", err, stdout)
 	}
 
 	write("b.go", "package m\n\nimport _ \"example.com/missing\"\n")
-	if _, stderr := run(ExitError); !strings.Contains(stderr, "example.com/missing") {
+	if _, stderr := run(cli.ExitError); !strings.Contains(stderr, "example.com/missing") {
 		t.Errorf("stderr = %q", stderr)
 	}
 
 	write(".purego.yaml", "version: 1\nrules: {no-such-rule: true}\n")
-	if _, stderr := run(ExitError); !strings.Contains(stderr, "unknown rule") {
+	if _, stderr := run(cli.ExitError); !strings.Contains(stderr, "unknown rule") {
 		t.Errorf("stderr = %q", stderr)
 	}
 }
@@ -85,11 +86,11 @@ func TestRunGitHub(t *testing.T) {
 		code int
 		want string
 	}{
-		{nil, ExitViolations, ",file=mod/c.go,line=3,col=8::mod/c.go:3:8: "},
-		{[]string{"-config", "missing.yaml"}, ExitError, "::error title=purego-lint::open missing.yaml"},
+		{nil, cli.ExitViolations, ",file=mod/c.go,line=3,col=8::mod/c.go:3:8: "},
+		{[]string{"-config", "missing.yaml"}, cli.ExitError, "::error title=purego-lint::open missing.yaml"},
 	} {
 		var stdout, stderr bytes.Buffer
-		code := Run(t.Context(), dir, append([]string{"-format", "github"}, tt.args...), &stdout, &stderr)
+		code := cli.Run(t.Context(), dir, append([]string{"-format", "github"}, tt.args...), &stdout, &stderr)
 		if code != tt.code || !strings.Contains(stdout.String(), tt.want) || stderr.Len() > 0 {
 			t.Errorf("%q: exit code %d\nstdout: %s\nstderr: %s", tt.args, code, &stdout, &stderr)
 		}
