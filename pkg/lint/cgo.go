@@ -23,7 +23,8 @@ type cgoCheck struct {
 
 	// hidden maps import paths to the files that are only built with cgo.
 	hidden map[string][]string
-	// excluded is like hidden, for files the configuration excludes.
+	// excluded is like hidden, for files that are excluded by the configuration
+	// or whose use of cgo is allowed by an ignore comment.
 	excluded map[string][]string
 	// found collects the import paths of packages that need cgo.
 	found map[string]bool
@@ -50,7 +51,8 @@ func (c *cgoCheck) run(ctx context.Context) error {
 				continue
 			}
 			files := c.hidden
-			if c.cfg.Exclude.MatchesPackage(p.ImportPath) || c.excludesFile(f) {
+			if c.cfg.Exclude.MatchesPackage(p.ImportPath) || c.excludesFile(f) ||
+				!c.on.isDependency(p) && ignoresCgo(f) {
 				files = c.excluded
 			}
 			files[p.ImportPath] = append(files[p.ImportPath], f)
@@ -78,24 +80,46 @@ func (c *cgoCheck) checkEmpty() {
 		if len(c.hidden[p.ImportPath]) == 0 {
 			if len(c.excluded[p.ImportPath]) > 0 {
 				c.found[p.ImportPath] = true // known to need cgo, but not reported
+				c.checkAccepted(p)
 			}
 			continue
 		}
 		if !c.inspects(g, off) {
 			continue
 		}
-		if c.report(p.ImportPath, g.via(p.ImportPath), "package has no Go files when cgo is disabled") {
-			continue
-		}
-		// An exception accepts that the package uses cgo. The other rules still
-		// apply to it, and to what only it brings into the build.
-		for _, dep := range c.on.reachable(p) {
-			visible := c.off.pkgs[dep.ImportPath]
-			if (visible == nil || len(visible.GoFiles) == 0) && c.inspects(c.on, dep) {
-				c.checkPackage(c.on, dep, c.target)
-			}
+		if !c.report(p.ImportPath, g.via(p.ImportPath), "package has no Go files when cgo is disabled") {
+			c.checkAccepted(p)
 		}
 	}
+}
+
+// checkAccepted inspects a package that is allowed to need cgo. The other rules
+// still apply to it, and to what only it brings into the build.
+func (c *cgoCheck) checkAccepted(p *golist.Package) {
+	for _, dep := range c.on.reachable(p) {
+		visible := c.off.pkgs[dep.ImportPath]
+		if (visible == nil || len(visible.GoFiles) == 0) && c.inspects(c.on, dep) {
+			c.checkPackage(c.on, dep, c.target)
+		}
+	}
+}
+
+// ignoresCgo reports whether a file imports "C" only under ignore comments.
+func ignoresCgo(file string) bool {
+	if source.Classify(file) != source.Go {
+		return false
+	}
+	imports, _ := source.Imports(file)
+	found := false
+	for _, i := range imports {
+		if i.Path == "C" {
+			if !i.Ignore.Matches(string(rule.NoCgo)) {
+				return false
+			}
+			found = true
+		}
+	}
+	return found
 }
 
 // checkRuntimeCgo reports imports of runtime/cgo, which compile without cgo but
@@ -108,7 +132,8 @@ func (c *cgoCheck) checkRuntimeCgo() {
 		for _, f := range join(p.Dir, p.GoFiles) {
 			imports, _ := source.Imports(f)
 			for _, i := range imports {
-				if i.Path == "runtime/cgo" && !c.excludesFile(f) {
+				if i.Path == "runtime/cgo" && !c.excludesFile(f) &&
+					(c.off.isDependency(p) || !i.Ignore.Matches(string(rule.NoCgo))) {
 					c.add(Violation{
 						Rule: rule.NoCgo, Package: p.ImportPath, Via: c.off.via(p.ImportPath),
 						File: f, Line: i.Pos.Line, Column: i.Pos.Column,

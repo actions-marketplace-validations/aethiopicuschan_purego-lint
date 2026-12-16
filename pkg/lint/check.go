@@ -11,14 +11,17 @@ import (
 
 // fileSet is the files of one package, grouped by kind, as absolute paths.
 type fileSet struct {
-	pkg     string
-	via     []string
-	target  string
-	goFiles []string
-	c       []string
-	headers []string
-	asm     []string
-	objects []string
+	pkg    string
+	via    []string
+	target string
+	// dependency disables ignore comments, so that other modules cannot
+	// exempt themselves.
+	dependency bool
+	goFiles    []string
+	c          []string
+	headers    []string
+	asm        []string
+	objects    []string
 }
 
 func (l *linter) checkFiles(s fileSet) {
@@ -59,6 +62,16 @@ func (l *linter) checkFiles(s fileSet) {
 				v.Rule = rule.NoUnsafe
 			default:
 				continue
+			}
+			if !s.dependency && i.Ignore != nil {
+				for _, id := range i.Ignore.Rules {
+					if _, ok := rule.Lookup(rule.ID(id)); !ok {
+						l.addError(s.pkg, s.target, fmt.Sprintf("%s: unknown rule %q in ignore comment", i.Pos, id))
+					}
+				}
+				if i.Ignore.Matches(string(v.Rule)) {
+					continue
+				}
 			}
 			l.add(v, s.target)
 		}

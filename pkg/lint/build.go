@@ -60,14 +60,15 @@ func (l *linter) checkPackage(g *graph, p *golist.Package, t config.Target) {
 		l.addError(p.ImportPath, t.String(), p.Error.String())
 	}
 	s := fileSet{
-		pkg:     p.ImportPath,
-		via:     g.via(p.ImportPath),
-		target:  t.String(),
-		goFiles: join(p.Dir, p.GoFiles, p.CgoFiles),
-		c:       join(p.Dir, p.CFiles, p.CXXFiles, p.MFiles, p.FFiles, p.SwigFiles, p.SwigCXXFiles),
-		headers: join(p.Dir, p.HFiles),
-		asm:     join(p.Dir, p.SFiles),
-		objects: join(p.Dir, p.SysoFiles),
+		pkg:        p.ImportPath,
+		via:        g.via(p.ImportPath),
+		target:     t.String(),
+		dependency: g.isDependency(p),
+		goFiles:    join(p.Dir, p.GoFiles, p.CgoFiles),
+		c:          join(p.Dir, p.CFiles, p.CXXFiles, p.MFiles, p.FFiles, p.SwigFiles, p.SwigCXXFiles),
+		headers:    join(p.Dir, p.HFiles),
+		asm:        join(p.Dir, p.SFiles),
+		objects:    join(p.Dir, p.SysoFiles),
 	}
 	// Without C code in the build, headers are unused or belong to assembly.
 	if len(s.c) == 0 && len(p.CgoFiles) == 0 {

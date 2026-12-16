@@ -99,6 +99,39 @@ and keep the others, use `exceptions` instead.
 In `build` mode, problems caused by the absence of excluded cgo files are not
 reported either.
 
+### Ignoring a line
+
+A comment suppresses violations on the next line of code:
+
+```go
+import (
+	"fmt"
+	// ignore-purego-lint-next-line
+	"unsafe"
+)
+```
+
+It can be limited to some rules, and give a reason after `--`:
+
+```go
+// ignore-purego-lint-next-line no-unsafe -- needed for mmap
+import "unsafe"
+```
+
+Blank lines and other comments in between are skipped. Leave a blank line before
+`import "C"` and its preamble, because cgo compiles the comment directly above
+`import "C"` as C code:
+
+```go
+// ignore-purego-lint-next-line no-cgo
+
+// #include <stdio.h>
+import "C"
+```
+
+Comments in other modules have no effect. Violations that concern a whole file,
+such as assembly, have no line to ignore. Use `exclude` or `exceptions` for them.
+
 ### Rules
 
 | Rule               | Forbids                                     | Default |

@@ -57,7 +57,7 @@ func (l *linter) runFiles(ctx context.Context, targets []config.Target) error {
 			names = slices.DeleteFunc(names, func(name string) bool {
 				return strings.HasSuffix(name, "_test.go")
 			})
-			l.checkDir(p.ImportPath, g.via(p.ImportPath), p.Dir, names)
+			l.checkDir(fileSet{pkg: p.ImportPath, via: g.via(p.ImportPath), dependency: !inModule}, p.Dir, names)
 		}
 	}
 	return nil
@@ -145,7 +145,7 @@ func (l *linter) walkModule(ctx context.Context, mod *golist.Module) (map[string
 		pkg := path.Join(mod.Path, slashed)
 		visited[pkg] = true
 		if !l.cfg.Exclude.MatchesPackage(pkg) {
-			l.checkDir(pkg, nil, filepath.Join(mod.Dir, rel), names)
+			l.checkDir(fileSet{pkg: pkg}, filepath.Join(mod.Dir, rel), names)
 		}
 		return nil
 	})
@@ -180,8 +180,8 @@ func fileNames(dir string) ([]string, error) {
 	return names, nil
 }
 
-func (l *linter) checkDir(pkg string, via []string, dir string, names []string) {
-	s := fileSet{pkg: pkg, via: via}
+// checkDir adds the named files in dir to s and checks them.
+func (l *linter) checkDir(s fileSet, dir string, names []string) {
 	for _, name := range names {
 		if ignored(name) {
 			continue
