@@ -143,6 +143,14 @@ such as assembly, have no line to ignore. Use `exclude` or `exceptions` for them
 | `no-assembly`      | Assembly files                              | off     |
 | `no-unsafe`        | `import "unsafe"`                           | off     |
 
+`all: true` enables every rule, including rules added in later versions. Other
+entries in `rules` then have no effect, even if they are `false`:
+
+```yaml
+rules:
+  all: true
+```
+
 `no-c-source` does not report headers that belong to assembly. In `files` mode
 this covers headers in the same directory as assembly files and no C code.
 

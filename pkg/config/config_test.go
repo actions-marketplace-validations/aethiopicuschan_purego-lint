@@ -69,6 +69,8 @@ func TestParseErrors(t *testing.T) {
 		"exclude absolute":  {"version: 1\nexclude: {files: [/a.go]}", "exclude.files[0]"},
 		"exclude directory": {"version: 1\nexclude: {files: [a/]}", "exclude.files[0]"},
 		"exclude syntax":    {"version: 1\nexclude: {files: ['a/[.go']}", "exclude.files[0]"},
+		"all null":          {"version: 1\nrules: {all: }", "must be true or false"},
+		"all in exception":  {"version: 1\nexceptions: [{rule: all, package: a, reason: r}]", `unknown rule "all"`},
 		"two documents":     {"version: 1\n---\nversion: 1", "only one YAML document"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -148,6 +150,28 @@ func TestExcludeMatchesFile(t *testing.T) {
 	} {
 		if got := (Exclude{Files: []string{tt.pattern}}).MatchesFile(tt.name); got != tt.want {
 			t.Errorf("%q matches %q = %v, want %v", tt.pattern, tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestAllRules(t *testing.T) {
+	byDefault := func(r rule.Info) bool { return r.Default }
+	always := func(rule.Info) bool { return true }
+	for in, want := range map[string]func(rule.Info) bool{
+		"{all: true}":                                   always,
+		"{all: true, no-unsafe: false}":                 always,
+		"{no-cgo: false, no-assembly: true, all: true}": always,
+		"{all: false}":                                  byDefault,
+	} {
+		c, err := Parse(strings.NewReader("version: 1\nrules: " + in))
+		if err != nil {
+			t.Errorf("%s: %v", in, err)
+			continue
+		}
+		for _, r := range rule.All() {
+			if got := c.Enabled(r.ID); got != want(r) {
+				t.Errorf("%s: Enabled(%s) = %v", in, r.ID, got)
+			}
 		}
 	}
 }

@@ -23,6 +23,9 @@ const (
 	FileName = ".purego.yaml"
 	// Version is the supported configuration version.
 	Version = 1
+	// AllRules is a key for Config.Rules that, when true, enables every rule
+	// regardless of the other entries.
+	AllRules rule.ID = "all"
 )
 
 // Mode selects which files are inspected.
@@ -138,7 +141,8 @@ type Config struct {
 	// Dependencies includes packages from other modules. The standard library
 	// is never inspected.
 	Dependencies bool
-	// Rules overrides the default state of individual rules.
+	// Rules overrides the default state of individual rules. If AllRules is
+	// true, every rule is enabled and the other entries have no effect.
 	Rules      map[rule.ID]bool
 	Exceptions []Exception
 	Exclude    Exclude
@@ -156,6 +160,9 @@ func Default() *Config {
 
 // Enabled reports whether a rule is active.
 func (c *Config) Enabled(id rule.ID) bool {
+	if c.Rules[AllRules] {
+		return true
+	}
 	if enabled, ok := c.Rules[id]; ok {
 		return enabled
 	}
@@ -192,8 +199,8 @@ func (c *Config) Validate() error {
 		add("at least one rule must be enabled")
 	}
 	for id := range c.Rules {
-		if _, ok := rule.Lookup(id); !ok {
-			add("rules: unknown rule %q (known rules: %s)", id, knownRules())
+		if _, ok := rule.Lookup(id); !ok && id != AllRules {
+			add("rules: unknown rule %q (known rules: %s, %s)", id, AllRules, knownRules())
 		}
 	}
 	for i, e := range c.Exceptions {
