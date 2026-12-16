@@ -1,6 +1,7 @@
 # PureGo Lint
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-brightgreen?style=flat-square)](/LICENSE)
+[![GitHub Marketplace](https://img.shields.io/github/v/release/aethiopicuschan/purego-lint?label=Marketplace&logo=github)](https://github.com/marketplace/actions/purego-lint)
 [![Go Reference](https://pkg.go.dev/badge/github.com/aethiopicuschan/purego-lint.svg)](https://pkg.go.dev/github.com/aethiopicuschan/purego-lint/pkg)
 [![CI](https://github.com/aethiopicuschan/purego-lint/actions/workflows/ci.yaml/badge.svg)](https://github.com/aethiopicuschan/purego-lint/actions/workflows/ci.yaml)
 [![codecov](https://codecov.io/gh/aethiopicuschan/purego-lint/graph/badge.svg?token=tl0jE9a7wb)](https://codecov.io/gh/aethiopicuschan/purego-lint)
