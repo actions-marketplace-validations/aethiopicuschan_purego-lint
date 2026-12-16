@@ -1,5 +1,5 @@
 name: "PureGo Lint"
-description: "Check that a Go module is pure Go. Requires Go to be installed, for example with actions/setup-go"
+description: "Check that a Go module is pure Go. Requires Go 1.21 or later, for example from actions/setup-go"
 
 inputs:
   packages:
@@ -23,7 +23,9 @@ runs:
       # Keep the settings of the inspected project out of the build.
       env:
         CGO_ENABLED: "0"
+        GO111MODULE: ""
         GOARCH: ""
+        GOEXPERIMENT: ""
         GOFLAGS: ""
         GOOS: ""
         GOTOOLCHAIN: auto

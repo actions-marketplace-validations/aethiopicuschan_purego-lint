@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 
 	"github.com/aethiopicuschan/purego-lint/internal/report"
@@ -24,7 +25,12 @@ const (
 
 // Run executes the command in dir and returns its exit code.
 func Run(ctx context.Context, dir string, args []string, stdout, stderr io.Writer) int {
+	format := new(string)
 	fail := func(err error) int {
+		if *format == "github" {
+			_ = report.GitHubError(stdout, err)
+			return ExitError
+		}
 		_, _ = fmt.Fprintf(stderr, "purego-lint: %v\n", err)
 		return ExitError
 	}
@@ -32,7 +38,7 @@ func Run(ctx context.Context, dir string, args []string, stdout, stderr io.Write
 	flags := flag.NewFlagSet("purego-lint", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	configPath := flags.String("config", "", "configuration `file` (default: nearest "+config.FileName+" up to the module root)")
-	format := flags.String("format", "text", "output `format`: text, json or github")
+	flags.StringVar(format, "format", "text", "output `format`: text, json or github")
 	flags.Usage = func() {
 		_, _ = fmt.Fprintln(stderr, "usage: purego-lint [flags] [packages]")
 		flags.PrintDefaults()
@@ -69,11 +75,7 @@ func Run(ctx context.Context, dir string, args []string, stdout, stderr io.Write
 	case "json":
 		err = report.JSON(stdout, result)
 	case "github":
-		root := os.Getenv("GITHUB_WORKSPACE")
-		if root == "" {
-			root = dir
-		}
-		err = report.GitHub(stdout, root, result)
+		err = report.GitHub(stdout, repositoryRoot(dir), result)
 	default:
 		err = report.Text(stdout, stderr, dir, result)
 	}
@@ -86,4 +88,22 @@ func Run(ctx context.Context, dir string, args []string, stdout, stderr io.Write
 		return ExitViolations
 	}
 	return ExitOK
+}
+
+// repositoryRoot returns the directory annotation paths are relative to. The
+// workspace is only a fallback, because a checkout can be in a subdirectory.
+func repositoryRoot(dir string) string {
+	for d := dir; ; d = filepath.Dir(d) {
+		// Submodules have a .git file instead, and are part of the outer repository.
+		if info, err := os.Stat(filepath.Join(d, ".git")); err == nil && info.IsDir() {
+			return d
+		}
+		if d == filepath.Dir(d) {
+			break
+		}
+	}
+	if workspace := os.Getenv("GITHUB_WORKSPACE"); workspace != "" {
+		return workspace
+	}
+	return dir
 }

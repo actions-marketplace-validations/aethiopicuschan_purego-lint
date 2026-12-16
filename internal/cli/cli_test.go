@@ -58,3 +58,40 @@ func TestRun(t *testing.T) {
 		t.Errorf("stderr = %q", stderr)
 	}
 }
+
+func TestRunGitHub(t *testing.T) {
+	t.Setenv("GOFLAGS", "")
+	t.Setenv("GOWORK", "off")
+	// The repository is checked out below the workspace.
+	workspace := t.TempDir()
+	t.Setenv("GITHUB_WORKSPACE", workspace)
+	dir := filepath.Join(workspace, "repo", "mod")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(workspace, "repo", ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.21\n",
+		"c.go":   "package m\n\nimport \"C\"\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tt := range []struct {
+		args []string
+		code int
+		want string
+	}{
+		{nil, ExitViolations, ",file=mod/c.go,line=3,col=8::mod/c.go:3:8: "},
+		{[]string{"-config", "missing.yaml"}, ExitError, "::error title=purego-lint::open missing.yaml"},
+	} {
+		var stdout, stderr bytes.Buffer
+		code := Run(t.Context(), dir, append([]string{"-format", "github"}, tt.args...), &stdout, &stderr)
+		if code != tt.code || !strings.Contains(stdout.String(), tt.want) || stderr.Len() > 0 {
+			t.Errorf("%q: exit code %d\nstdout: %s\nstderr: %s", tt.args, code, &stdout, &stderr)
+		}
+	}
+}

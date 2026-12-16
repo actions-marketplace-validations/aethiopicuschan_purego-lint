@@ -208,6 +208,8 @@ jobs:
 
       - name: Inspect this repository
         uses: ./
+        with:
+          packages: . ./...
 
       - name: Create a module that uses cgo
         shell: bash
