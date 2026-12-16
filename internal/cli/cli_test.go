@@ -34,16 +34,31 @@ func TestRun(t *testing.T) {
 	write("go.mod", "module example.com/m\n\ngo 1.21\n")
 	write("a.go", "package m\n\nimport _ \"unsafe\"\n")
 	run(cli.ExitOK)
-	run(cli.ExitOK, "-h")
-	run(cli.ExitError, "-format", "xml")
-	run(cli.ExitError, "-config", "missing.yaml")
+	if stdout, _ := run(cli.ExitOK, "-h"); !strings.Contains(stdout, "purego-lint [flags] [packages]") {
+		t.Errorf("help = %q", stdout)
+	}
+	if stdout, _ := run(cli.ExitOK, "--version"); !strings.HasPrefix(stdout, "purego-lint version ") {
+		t.Errorf("version = %q", stdout)
+	}
+	if _, stderr := run(cli.ExitError, "--no-such-flag"); stderr != "purego-lint: unknown flag: --no-such-flag\n" {
+		t.Errorf("stderr = %q", stderr)
+	}
+	run(cli.ExitError, "--format", "xml")
+	run(cli.ExitError, "--config", "missing.yaml")
 
 	write(".purego.yaml", "version: 1\nrules: {no-unsafe: true}\n")
 	stdout, _ := run(cli.ExitViolations)
 	if want := "a.go:3:8: import \"unsafe\" is not allowed (no-unsafe)\n"; !strings.HasPrefix(stdout, want) {
 		t.Errorf("stdout = %q, want prefix %q", stdout, want)
 	}
-	stdout, _ = run(cli.ExitViolations, "-format", "json")
+	stdout, _ = run(cli.ExitViolations, "--format", "json")
+	// Flags can follow the packages, unless they are separated by "--".
+	if after, _ := run(cli.ExitViolations, "./...", "--format", "json"); after != stdout {
+		t.Errorf("flag after the packages: %q, want %q", after, stdout)
+	}
+	if after, _ := run(cli.ExitViolations, "--format", "json", "--", "./..."); after != stdout {
+		t.Errorf("packages after --: %q, want %q", after, stdout)
+	}
 	var r lint.Result
 	if err := json.Unmarshal([]byte(stdout), &r); err != nil || len(r.Violations) != 1 {
 		t.Errorf("JSON output: %v\n%s", err, stdout)
@@ -87,10 +102,10 @@ func TestRunGitHub(t *testing.T) {
 		want string
 	}{
 		{nil, cli.ExitViolations, ",file=mod/c.go,line=3,col=8::mod/c.go:3:8: "},
-		{[]string{"-config", "missing.yaml"}, cli.ExitError, "::error title=purego-lint::open missing.yaml"},
+		{[]string{"--config", "missing.yaml"}, cli.ExitError, "::error title=purego-lint::open missing.yaml"},
 	} {
 		var stdout, stderr bytes.Buffer
-		code := cli.Run(t.Context(), dir, append([]string{"-format", "github"}, tt.args...), &stdout, &stderr)
+		code := cli.Run(t.Context(), dir, append([]string{"--format", "github"}, tt.args...), &stdout, &stderr)
 		if code != tt.code || !strings.Contains(stdout.String(), tt.want) || stderr.Len() > 0 {
 			t.Errorf("%q: exit code %d\nstdout: %s\nstderr: %s", tt.args, code, &stdout, &stderr)
 		}

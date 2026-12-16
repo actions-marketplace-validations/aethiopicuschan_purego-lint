@@ -17,10 +17,12 @@ purego-lint ./...
 
 The `go` command must be available in `PATH`.
 
-| Flag             | Description                                                                                  |
-| ---------------- | -------------------------------------------------------------------------------------------- |
-| `-config file`   | Configuration file. Defaults to the nearest `.purego.yaml`, searching up to the module root. |
-| `-format format` | `text` (default), `json`, or `github` for GitHub Actions annotations.                        |
+| Flag              | Description                                                                                  |
+| ----------------- | -------------------------------------------------------------------------------------------- |
+| `--config file`   | Configuration file. Defaults to the nearest `.purego.yaml`, searching up to the module root. |
+| `--format format` | `text` (default), `json`, or `github` for GitHub Actions annotations.                        |
+| `-v`, `--version` | Print the version.                                                                           |
+| `-h`, `--help`    | Print the help.                                                                              |
 
 | Exit code | Meaning                                                    |
 | --------- | ---------------------------------------------------------- |

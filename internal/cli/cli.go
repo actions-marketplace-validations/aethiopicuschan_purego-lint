@@ -3,17 +3,17 @@ package cli
 
 import (
 	"context"
-	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 
 	"github.com/aethiopicuschan/purego-lint/internal/report"
 	"github.com/aethiopicuschan/purego-lint/pkg/config"
 	"github.com/aethiopicuschan/purego-lint/pkg/lint"
+	"github.com/spf13/cobra"
 )
 
 // Exit codes.
@@ -23,55 +23,79 @@ const (
 	ExitError      = 2
 )
 
+type options struct {
+	config string
+	format string
+}
+
 // Run executes the command in dir and returns its exit code.
 func Run(ctx context.Context, dir string, args []string, stdout, stderr io.Writer) int {
-	format := new(string)
-	fail := func(err error) int {
-		if *format == "github" {
+	var opts options
+	code := ExitOK
+	rootCmd := &cobra.Command{
+		Use:   "purego-lint [flags] [packages]",
+		Short: "Check that a Go module is pure Go",
+		Args:  cobra.ArbitraryArgs,
+		// Errors are reported below, in the requested format.
+		SilenceErrors: true,
+		SilenceUsage:  true,
+		RunE: func(cmd *cobra.Command, patterns []string) error {
+			var err error
+			code, err = inspect(cmd.Context(), dir, patterns, opts, stdout, stderr)
+			return err
+		},
+	}
+	bi, ok := debug.ReadBuildInfo()
+	if ok && bi.Main.Version != "" {
+		rootCmd.Version = bi.Main.Version
+	} else {
+		rootCmd.Version = "unknown"
+	}
+	rootCmd.Flags().StringVar(&opts.config, "config", "", "configuration `file` (default: nearest "+config.FileName+" up to the module root)")
+	rootCmd.Flags().StringVar(&opts.format, "format", "text", "output `format`: text, json or github")
+	rootCmd.SetOut(stdout)
+	rootCmd.SetErr(stderr)
+	// Cobra reads os.Args if the arguments are nil.
+	rootCmd.SetArgs(append([]string{}, args...))
+
+	if err := rootCmd.ExecuteContext(ctx); err != nil {
+		if opts.format == "github" {
 			_ = report.GitHubError(stdout, err)
-			return ExitError
+		} else {
+			_, _ = fmt.Fprintf(stderr, "purego-lint: %v\n", err)
 		}
-		_, _ = fmt.Fprintf(stderr, "purego-lint: %v\n", err)
 		return ExitError
 	}
+	return code
+}
 
-	flags := flag.NewFlagSet("purego-lint", flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	configPath := flags.String("config", "", "configuration `file` (default: nearest "+config.FileName+" up to the module root)")
-	flags.StringVar(format, "format", "text", "output `format`: text, json or github")
-	flags.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "usage: purego-lint [flags] [packages]")
-		flags.PrintDefaults()
-	}
-	if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
-		return ExitOK
-	} else if err != nil {
-		return ExitError
-	}
-	if !slices.Contains([]string{"text", "json", "github"}, *format) {
-		return fail(fmt.Errorf("unknown format %q", *format))
+// inspect checks the packages that match patterns, and returns the exit code
+// unless there is an error.
+func inspect(ctx context.Context, dir string, patterns []string, opts options, stdout, stderr io.Writer) (int, error) {
+	if !slices.Contains([]string{"text", "json", "github"}, opts.format) {
+		return 0, fmt.Errorf("unknown format %q", opts.format)
 	}
 
-	path := *configPath
+	path := opts.config
 	if path == "" {
 		var err error
 		if path, err = config.Find(dir); err != nil {
-			return fail(err)
+			return 0, err
 		}
 	}
 	cfg := config.Default()
 	if path != "" {
 		var err error
 		if cfg, err = config.Load(path); err != nil {
-			return fail(err)
+			return 0, err
 		}
 	}
 
-	result, err := lint.Run(ctx, lint.Options{Dir: dir, Patterns: flags.Args(), Config: cfg})
+	result, err := lint.Run(ctx, lint.Options{Dir: dir, Patterns: patterns, Config: cfg})
 	if err != nil {
-		return fail(err)
+		return 0, err
 	}
-	switch *format {
+	switch opts.format {
 	case "json":
 		err = report.JSON(stdout, result)
 	case "github":
@@ -81,13 +105,13 @@ func Run(ctx context.Context, dir string, args []string, stdout, stderr io.Write
 	}
 	switch {
 	case err != nil:
-		return fail(err)
+		return 0, err
 	case len(result.Errors) > 0:
-		return ExitError
+		return ExitError, nil
 	case len(result.Violations) > 0:
-		return ExitViolations
+		return ExitViolations, nil
 	}
-	return ExitOK
+	return ExitOK, nil
 }
 
 // repositoryRoot returns the directory annotation paths are relative to. The

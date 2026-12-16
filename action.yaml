@@ -41,9 +41,9 @@ runs:
         INPUT_PACKAGES: ${{ inputs.packages }}
         INPUT_CONFIG: ${{ inputs.config }}
       run: |
-        args=(-format github)
+        args=(--format github)
         if [[ -n "$INPUT_CONFIG" ]]; then
-          args+=(-config "$INPUT_CONFIG")
+          args+=(--config "$INPUT_CONFIG")
         fi
         # Split on whitespace without expanding globs. read fails at the end of input.
         read -r -d '' -a packages <<< "$INPUT_PACKAGES" || true
