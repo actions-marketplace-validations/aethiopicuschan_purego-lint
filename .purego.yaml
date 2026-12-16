@@ -1,0 +1,10 @@
+version: 1
+mode: build # build (default) or files
+dependencies: true # also inspect other modules (default)
+
+targets: # defaults to the current platform with cgo disabled
+  - { goos: linux, goarch: amd64, cgo: false }
+  - { goos: darwin, goarch: arm64, cgo: false, tags: [purego] }
+
+rules:
+  all: true
