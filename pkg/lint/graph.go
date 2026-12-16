@@ -10,6 +10,8 @@ import (
 type graph struct {
 	order []*golist.Package
 	pkgs  map[string]*golist.Package
+	// all also contains the standard library.
+	all map[string]*golist.Package
 	// parent links each package to its importer on a shortest chain from a
 	// package matched by the patterns.
 	parent map[string]string
@@ -18,8 +20,9 @@ type graph struct {
 }
 
 func newGraph(pkgs []*golist.Package) *graph {
-	g := &graph{pkgs: map[string]*golist.Package{}, parent: map[string]string{}, modules: map[string]bool{}}
+	g := &graph{all: map[string]*golist.Package{}, pkgs: map[string]*golist.Package{}, parent: map[string]string{}, modules: map[string]bool{}}
 	for _, p := range pkgs {
+		g.all[p.ImportPath] = p
 		if !p.Standard {
 			g.order = append(g.order, p)
 			g.pkgs[p.ImportPath] = p

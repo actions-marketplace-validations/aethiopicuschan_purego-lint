@@ -92,7 +92,8 @@ and keep the others, use `exceptions` instead.
 
 - `packages` takes import paths, including those of dependencies. `/...` also
   matches subpackages. What an excluded package imports is still inspected.
-- `files` takes patterns relative to the module root. `*` matches within one path
+- `files` takes patterns relative to the module root, or to the workspace root
+  outside of a module. `*` matches within one path
   element, and `**` matches any number of directories. Use `dir/**` for everything
   in a directory.
 
@@ -150,7 +151,7 @@ this covers headers in the same directory as assembly files and no C code.
 **`build`** inspects the files the go command selects for each target. Test
 files are not inspected. Optional cgo code is allowed when the target sets
 `cgo: false` and the package compiles without it. To verify that, `no-cgo`
-compiles the packages if any of them has files that are only built with cgo.
+type-checks the packages that depend on files that are only built with cgo.
 
 Compiling does not prove that a package works. `github.com/mattn/go-sqlite3`,
 for example, compiles without cgo but only returns errors. Use `files` mode or a

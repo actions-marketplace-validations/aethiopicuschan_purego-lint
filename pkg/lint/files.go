@@ -67,7 +67,7 @@ func (l *linter) runFiles(ctx context.Context, targets []config.Target) error {
 // including the imports of their tests.
 func moduleGraph(ctx context.Context, mod *golist.Module, t config.Target) (*graph, error) {
 	patterns := []string{"./..."}
-	pkgs, _, err := golist.List(ctx, mod.Dir, env(t), false, patterns)
+	pkgs, _, err := golist.List(ctx, mod.Dir, env(t), patterns)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +88,7 @@ func moduleGraph(ctx context.Context, mod *golist.Module, t config.Target) (*gra
 		}
 	}
 	if len(testOnly) > 0 {
-		if pkgs, _, err = golist.List(ctx, mod.Dir, env(t), false, patterns); err != nil {
+		if pkgs, _, err = golist.List(ctx, mod.Dir, env(t), patterns); err != nil {
 			return nil, err
 		}
 	}

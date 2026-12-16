@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/aethiopicuschan/purego-lint/internal/golist"
+	"github.com/aethiopicuschan/purego-lint/internal/paths"
 	"github.com/aethiopicuschan/purego-lint/pkg/config"
 	"github.com/aethiopicuschan/purego-lint/pkg/rule"
 )
@@ -90,11 +91,9 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 		used:       make([]bool, len(cfg.Exceptions)),
 	}
 	if len(cfg.Exclude.Files) > 0 {
-		mod, err := golist.MainModule(ctx, dir)
-		if err != nil {
+		if l.root, err = golist.Root(ctx, dir); err != nil {
 			return nil, fmt.Errorf("finding the module root for exclude.files: %w", err)
 		}
-		l.root = mod.Dir
 	}
 	if cfg.Mode == config.ModeFiles {
 		err = l.runFiles(ctx, targets)
@@ -144,7 +143,7 @@ type violationKey struct {
 type linter struct {
 	cfg        *config.Config
 	dir        string
-	root       string // module root, only set if files are excluded
+	root       string // module or workspace root, only set if files are excluded
 	patterns   []string
 	violations map[violationKey]*Violation
 	errors     []PackageError
@@ -185,8 +184,8 @@ func (l *linter) excludesFile(file string) bool {
 	if l.root == "" {
 		return false
 	}
-	rel, err := filepath.Rel(l.root, file)
-	return err == nil && filepath.IsLocal(rel) && l.cfg.Exclude.MatchesFile(filepath.ToSlash(rel))
+	rel, ok := paths.Below(l.root, file)
+	return ok && l.cfg.Exclude.MatchesFile(filepath.ToSlash(rel))
 }
 
 func (l *linter) addError(pkg, target, message string) {

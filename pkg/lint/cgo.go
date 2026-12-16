@@ -2,11 +2,15 @@ package lint
 
 import (
 	"context"
+	"fmt"
+	"go/token"
+	"go/types"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/aethiopicuschan/purego-lint/internal/golist"
+	"github.com/aethiopicuschan/purego-lint/internal/paths"
 	"github.com/aethiopicuschan/purego-lint/internal/source"
 	"github.com/aethiopicuschan/purego-lint/pkg/config"
 	"github.com/aethiopicuschan/purego-lint/pkg/rule"
@@ -35,7 +39,7 @@ type cgoCheck struct {
 func (c *cgoCheck) run(ctx context.Context) error {
 	withCgo := env(c.target)
 	withCgo.Cgo = true
-	pkgs, unmatched, err := golist.List(ctx, c.dir, withCgo, false, c.patterns)
+	pkgs, unmatched, err := golist.List(ctx, c.dir, withCgo, c.patterns)
 	if err != nil {
 		return err
 	}
@@ -60,8 +64,11 @@ func (c *cgoCheck) run(ctx context.Context) error {
 	}
 
 	c.checkEmpty()
-	c.checkRuntimeCgo()
-	return c.checkCompile(ctx)
+	if c.cfg.Enabled(rule.NoCgo) {
+		c.checkRuntimeCgo()
+		c.checkTypes()
+	}
+	return ctx.Err()
 }
 
 // checkEmpty reports packages without any Go file when cgo is disabled. They
@@ -84,10 +91,10 @@ func (c *cgoCheck) checkEmpty() {
 			}
 			continue
 		}
-		if !c.inspects(g, off) {
+		if !c.inspects(g, off) || !c.cfg.Enabled(rule.NoCgo) {
 			continue
 		}
-		if !c.report(p.ImportPath, g.via(p.ImportPath), "package has no Go files when cgo is disabled") {
+		if !c.report(p.ImportPath, g.via(p.ImportPath), "", "package has no Go files when cgo is disabled") {
 			c.checkAccepted(p)
 		}
 	}
@@ -145,49 +152,76 @@ func (c *cgoCheck) checkRuntimeCgo() {
 	}
 }
 
-// checkCompile reports packages that use something declared in a hidden file.
-// Compiling is slow, so it only happens when a hidden file could matter.
-func (c *cgoCheck) checkCompile(ctx context.Context) error {
-	affected, excluded := map[string][]string{}, map[string][]string{}
+// checkTypes reports packages that use something declared in a hidden file.
+// Type-checking is slow, so it only happens when a hidden file could matter.
+func (c *cgoCheck) checkTypes() {
+	type declarations struct{ hidden, excluded declared }
+	affected := map[*golist.Package]declarations{}
 	for _, p := range c.off.order {
-		if len(p.GoFiles) == 0 || !c.inspects(c.off, p) {
+		if len(p.GoFiles) == 0 || p.Error != nil || !c.inspects(c.off, p) {
 			continue
 		}
+		var hidden, excluded []string
 		for _, dep := range c.off.reachable(p) {
-			affected[p.ImportPath] = append(affected[p.ImportPath], c.hidden[dep.ImportPath]...)
-			excluded[p.ImportPath] = append(excluded[p.ImportPath], c.excluded[dep.ImportPath]...)
+			hidden = append(hidden, c.hidden[dep.ImportPath]...)
+			excluded = append(excluded, c.excluded[dep.ImportPath]...)
 		}
-		if len(affected[p.ImportPath]) == 0 {
-			delete(affected, p.ImportPath)
+		if len(hidden) > 0 {
+			affected[p] = declarations{newDeclared(hidden), newDeclared(excluded)}
 		}
 	}
 	if len(affected) == 0 {
-		return nil
+		return
 	}
-	compiled, _, err := golist.List(ctx, c.dir, env(c.target), true, c.patterns)
-	if err != nil {
-		return err
+
+	type cause struct{ pkg, file string }
+	reported := map[cause]bool{}
+	checker := &typeChecker{
+		fset:  token.NewFileSet(),
+		pkgs:  c.off.all,
+		sizes: types.SizesFor("gc", c.target.GOARCH),
+		done:  map[string]*types.Package{},
+		full:  func(p *golist.Package) bool { _, ok := affected[p]; return ok },
+		report: func(p *golist.Package, pos token.Position, message string) {
+			// Failed imports are reported for the imported package, and lines
+			// starting with a tab continue the previous message.
+			if c.excludesFile(pos.Filename) || strings.HasPrefix(message, "could not import") || strings.HasPrefix(message, "\t") {
+				return
+			}
+			name := pos.Filename
+			if rel, ok := paths.Below(c.dir, name); ok {
+				name = rel
+			}
+			text := fmt.Sprintf("%s:%d:%d: %s", name, pos.Line, pos.Column, message)
+			if file := affected[p].hidden.find(message); file != "" {
+				if key := (cause{p.ImportPath, file}); !reported[key] {
+					reported[key] = true
+					c.report(p.ImportPath, c.off.via(p.ImportPath), file, "package does not compile when cgo is disabled: "+text)
+				}
+			} else if affected[p].excluded.find(message) == "" {
+				c.addError(p.ImportPath, c.target.String(), text)
+			}
+		},
 	}
-	for _, p := range compiled {
-		off := c.off.pkgs[p.ImportPath]
-		if off == nil || p.Error == nil || off.Error != nil || len(off.GoFiles) == 0 || !c.inspects(c.off, off) {
-			continue
+	for _, p := range c.off.order {
+		if _, ok := affected[p]; ok {
+			// Errors have been passed to report.
+			_, _ = checker.check(p.ImportPath)
 		}
-		if reason := missingDeclaration(p.Error.Err, affected[p.ImportPath]); reason != "" {
-			c.report(p.ImportPath, c.off.via(p.ImportPath), "package does not compile when cgo is disabled: "+reason)
-		} else if missingDeclaration(p.Error.Err, excluded[p.ImportPath]) == "" {
-			c.addError(p.ImportPath, c.target.String(), p.Error.String())
-		}
 	}
-	return nil
 }
 
-// report records a violation, pointing at import "C" if the package has one.
+// report records a violation. It points at import "C" in the file causing it,
+// or in the first file that has one if the cause is "" or in another package.
 // It returns false if an exception suppressed the violation.
-func (c *cgoCheck) report(pkg string, via []string, message string) bool {
+func (c *cgoCheck) report(pkg string, via []string, cause, message string) bool {
 	c.found[pkg] = true
 	v := Violation{Rule: rule.NoCgo, Package: pkg, Via: via, Message: message}
-	for i, f := range c.hidden[pkg] {
+	files := c.hidden[pkg]
+	if slices.Contains(files, cause) {
+		files = []string{cause}
+	}
+	for i, f := range files {
 		if i == 0 {
 			v.File = f
 		}
@@ -203,36 +237,39 @@ func (c *cgoCheck) report(pkg string, via []string, message string) bool {
 	return c.add(v, c.target.String())
 }
 
-var (
-	position   = regexp.MustCompile(`^.*?:\d+:\d+: `)
-	identifier = regexp.MustCompile(`[\pL_][\pL\pN_]*`)
-)
+// declared maps names to the file declaring them. The name "" stands for any
+// name, for SWIG files whose declarations are generated.
+type declared map[string]string
 
-// missingDeclaration returns the first compiler message complaining about a
-// name that one of the hidden files declares, or "" if there is none. This
-// separates failures caused by disabling cgo from unrelated ones.
-func missingDeclaration(output string, hidden []string) string {
-	names := map[string]bool{}
-	anyName := false
-	for _, f := range hidden {
+func newDeclared(files []string) declared {
+	d := declared{}
+	for _, f := range files {
 		if source.Classify(f) != source.Go {
-			anyName = true // SWIG generates the declarations
+			d[""] = f
 			continue
 		}
 		for _, name := range source.Declared(f) {
-			names[name] = true
+			if _, ok := d[name]; !ok {
+				d[name] = f
+			}
 		}
 	}
-	for line := range strings.Lines(output) {
-		line = strings.TrimSpace(line)
-		text := position.ReplaceAllString(line, "")
-		if !strings.Contains(text, "undefined") && !strings.Contains(text, "missing method") {
-			continue
-		}
-		if anyName ||
-			slices.ContainsFunc(identifier.FindAllString(text, -1), func(id string) bool { return names[id] }) {
-			return line
+	return d
+}
+
+var identifier = regexp.MustCompile(`[\pL_][\pL\pN_]*`)
+
+// find returns the file declaring a name whose absence a type error complains
+// about, or "" if there is none. This separates errors caused by disabling cgo
+// from unrelated ones.
+func (d declared) find(message string) string {
+	if !strings.Contains(message, "undefined") && !strings.Contains(message, "missing method") {
+		return ""
+	}
+	for _, name := range identifier.FindAllString(message, -1) {
+		if f, ok := d[name]; ok {
+			return f
 		}
 	}
-	return ""
+	return d[""]
 }

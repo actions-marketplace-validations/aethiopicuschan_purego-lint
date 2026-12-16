@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/aethiopicuschan/purego-lint/internal/paths"
 	"github.com/aethiopicuschan/purego-lint/pkg/lint"
 )
 
@@ -48,18 +49,10 @@ func GitHubError(w io.Writer, err error) error {
 // below rewrites file to start with root if it is inside root but reached
 // through different symbolic links. Otherwise it returns file unchanged.
 func below(root, file string) string {
-	if file == "" || !filepath.IsAbs(shorten(root, file)) {
+	if file == "" {
 		return file
 	}
-	realRoot, err := filepath.EvalSymlinks(root)
-	if err != nil {
-		return file
-	}
-	dir, err := filepath.EvalSymlinks(filepath.Dir(file))
-	if err != nil {
-		return file
-	}
-	if rel := shorten(realRoot, filepath.Join(dir, filepath.Base(file))); !filepath.IsAbs(rel) {
+	if rel, ok := paths.Below(root, file); ok {
 		return filepath.Join(root, rel)
 	}
 	return file

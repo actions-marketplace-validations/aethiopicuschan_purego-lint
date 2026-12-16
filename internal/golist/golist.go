@@ -73,14 +73,10 @@ func (e Env) environ() []string {
 }
 
 // List returns the packages matching patterns and all their dependencies.
-// With compile set, packages are also compiled and compile errors are reported
-// in Package.Error. The second result holds the go command's warnings about
+// The second result holds the go command's warnings about
 // patterns that matched nothing.
-func List(ctx context.Context, dir string, env Env, compile bool, patterns []string) ([]*Package, []string, error) {
+func List(ctx context.Context, dir string, env Env, patterns []string) ([]*Package, []string, error) {
 	args := []string{"list", "-e", "-deps", "-json=" + fields}
-	if compile {
-		args = append(args, "-export")
-	}
 	// Pass -tags even when empty, to override any tags set in GOFLAGS.
 	args = append(args, "-tags="+strings.Join(env.Tags, ","), "--")
 	out, stderr, err := runAll(ctx, dir, env.environ(), append(args, patterns...)...)
@@ -131,6 +127,23 @@ func Platforms(ctx context.Context, dir string) (map[string]bool, error) {
 		set[p] = true
 	}
 	return set, nil
+}
+
+// Root returns the root of the main module that contains dir. Outside of a
+// module, it returns the root of the workspace.
+func Root(ctx context.Context, dir string) (string, error) {
+	mod, err := MainModule(ctx, dir)
+	if err == nil {
+		return mod.Dir, nil
+	}
+	out, werr := run(ctx, dir, nil, "env", "GOWORK")
+	if werr != nil {
+		return "", werr
+	}
+	if work := strings.TrimSpace(string(out)); work != "" && work != "off" {
+		return filepath.Dir(work), nil
+	}
+	return "", err
 }
 
 // MainModule returns the main module that contains dir.

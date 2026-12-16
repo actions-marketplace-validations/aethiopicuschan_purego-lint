@@ -16,14 +16,14 @@ func env(t config.Target) golist.Env {
 
 // runBuild inspects the files the go command selects for one target.
 func (l *linter) runBuild(ctx context.Context, t config.Target) error {
-	pkgs, unmatched, err := golist.List(ctx, l.dir, env(t), false, l.patterns)
+	pkgs, unmatched, err := golist.List(ctx, l.dir, env(t), l.patterns)
 	if err != nil {
 		return err
 	}
 	g := newGraph(pkgs)
 
 	needsCgo := map[string]bool{}
-	if !t.Cgo && l.cfg.Enabled(rule.NoCgo) {
+	if !t.Cgo && (l.cfg.Enabled(rule.NoCgo) || len(l.cfg.Exclude.Files) > 0) {
 		c := &cgoCheck{linter: l, target: t, off: g, found: needsCgo}
 		if err := c.run(ctx); err != nil {
 			return err
