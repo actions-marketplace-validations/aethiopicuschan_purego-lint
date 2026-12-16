@@ -25,3 +25,5 @@ pre-commit:
       run: goimportsruler .
     gitleaks:
       run: gitleaks dir -v --no-banner -l warn .
+    purego-lint:
+      run: purego-lint -format github -- ./...
