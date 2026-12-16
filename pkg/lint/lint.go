@@ -150,21 +150,25 @@ type linter struct {
 	used       []bool
 }
 
-// add records a violation unless its rule is disabled or an exception applies,
-// and reports whether it did.
-func (l *linter) add(v Violation, target string) bool {
-	if !l.cfg.Enabled(v.Rule) {
-		return false
-	}
+// excepted reports whether an exception applies, and marks it as used.
+func (l *linter) excepted(id rule.ID, pkg string) bool {
 	excepted := false
 	for i, e := range l.cfg.Exceptions {
-		if e.Matches(v.Rule, v.Package) {
+		if e.Matches(id, pkg) {
 			l.used[i] = true
 			excepted = true
 		}
 	}
-	if excepted {
-		return false
+	return excepted
+}
+
+// add records a violation unless its rule is disabled or an exception applies.
+func (l *linter) add(v Violation, target string) {
+	if !l.cfg.Enabled(v.Rule) {
+		return
+	}
+	if l.excepted(v.Rule, v.Package) {
+		return
 	}
 	key := violationKey{v.Rule, v.Package, v.File, v.Line, v.Column, v.Message, strings.Join(v.Via, " ")}
 	known, ok := l.violations[key]
@@ -175,7 +179,6 @@ func (l *linter) add(v Violation, target string) bool {
 	if target != "" && !slices.Contains(known.Targets, target) {
 		known.Targets = append(known.Targets, target)
 	}
-	return true
 }
 
 // excludesFile reports whether the configuration excludes a file, given as an

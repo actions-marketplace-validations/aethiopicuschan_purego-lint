@@ -17,6 +17,9 @@ type graph struct {
 	parent map[string]string
 	// modules holds the paths of the modules owning matched packages.
 	modules map[string]bool
+	// fileArguments is set if the patterns name Go files. The go command does
+	// not tell which module these belong to.
+	fileArguments bool
 }
 
 func newGraph(pkgs []*golist.Package) *graph {
@@ -35,6 +38,8 @@ func newGraph(pkgs []*golist.Package) *graph {
 			queue = append(queue, p)
 			if p.Module != nil {
 				g.modules[p.Module.Path] = true
+			} else {
+				g.fileArguments = true
 			}
 		}
 	}
@@ -99,5 +104,14 @@ func (g *graph) isDependency(p *golist.Package) bool {
 	if !p.DepOnly {
 		return false
 	}
-	return p.Module == nil || !g.modules[p.Module.Path]
+	if p.Module == nil {
+		return true
+	}
+	return !g.modules[p.Module.Path] && (!g.fileArguments || !p.Module.Main)
+}
+
+// honorsComments reports whether ignore comments in p have an effect. Other
+// modules cannot exempt themselves, even if the patterns match them.
+func (g *graph) honorsComments(p *golist.Package) bool {
+	return !g.isDependency(p) && (p.Module == nil || p.Module.Main)
 }

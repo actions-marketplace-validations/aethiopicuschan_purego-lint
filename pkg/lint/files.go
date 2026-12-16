@@ -57,7 +57,7 @@ func (l *linter) runFiles(ctx context.Context, targets []config.Target) error {
 			names = slices.DeleteFunc(names, func(name string) bool {
 				return strings.HasSuffix(name, "_test.go")
 			})
-			l.checkDir(fileSet{pkg: p.ImportPath, via: g.via(p.ImportPath), dependency: !inModule}, p.Dir, names)
+			l.checkDir(fileSet{pkg: p.ImportPath, via: g.via(p.ImportPath), honorComments: inModule}, p.Dir, names)
 		}
 	}
 	return nil
@@ -145,7 +145,7 @@ func (l *linter) walkModule(ctx context.Context, mod *golist.Module) (map[string
 		pkg := path.Join(mod.Path, slashed)
 		visited[pkg] = true
 		if !l.cfg.Exclude.MatchesPackage(pkg) {
-			l.checkDir(fileSet{pkg: pkg}, filepath.Join(mod.Dir, rel), names)
+			l.checkDir(fileSet{pkg: pkg, honorComments: true}, filepath.Join(mod.Dir, rel), names)
 		}
 		return nil
 	})

@@ -31,6 +31,7 @@ type PackageError struct {
 type Package struct {
 	Dir        string
 	ImportPath string
+	Name       string
 	Standard   bool
 	DepOnly    bool
 	Module     *Module
@@ -54,7 +55,7 @@ type Package struct {
 	SysoFiles    []string
 }
 
-const fields = "Dir,ImportPath,Standard,DepOnly,Module,Imports,TestImports,XTestImports,ImportMap,Error," +
+const fields = "Dir,ImportPath,Name,Standard,DepOnly,Module,Imports,TestImports,XTestImports,ImportMap,Error," +
 	"GoFiles,CgoFiles,CFiles,CXXFiles,MFiles,HFiles,FFiles,SFiles,SwigFiles,SwigCXXFiles,SysoFiles"
 
 // Env is a build configuration.

@@ -137,9 +137,8 @@ func TestExcludedFileDoesNotHideOtherErrors(t *testing.T) {
 		"a/cgo2.go": cgoFile("a", "func H() {}"),
 		"a/a.go":    "package a\n\nfunc G() { FA(); Typo() }\n",
 	})
-	if r := run(t, dir, c); len(r.Violations) != 0 || len(r.Errors) != 1 {
-		t.Errorf("violations = %+v, errors = %+v", r.Violations, r.Errors)
-	}
+	// Errors that have nothing to do with cgo are left to the compiler.
+	expect(t, run(t, dir, c))
 }
 
 func TestExcludeCgoFileWithRuleDisabled(t *testing.T) {

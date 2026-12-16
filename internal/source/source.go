@@ -3,7 +3,6 @@ package source
 
 import (
 	"bytes"
-	"go/ast"
 	"go/parser"
 	"go/scanner"
 	"go/token"
@@ -89,8 +88,16 @@ func parseIgnore(comment string) *Ignore {
 	return &Ignore{Rules: fields}
 }
 
-// ignores maps line numbers to the ignore comments that apply to them. It only
-// covers the part of the file that can contain imports.
+// Ignores maps the line numbers of a Go file to the ignore comments that apply to
+// them.
+func Ignores(path string) map[int]*Ignore {
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	return ignores(src)
+}
+
 func ignores(src []byte) map[int]*Ignore {
 	if !bytes.Contains(src, []byte(IgnoreNextLine)) {
 		return nil
@@ -104,7 +111,7 @@ func ignores(src []byte) map[int]*Ignore {
 	for {
 		pos, tok, lit := s.Scan()
 		switch tok {
-		case token.EOF, token.FUNC, token.TYPE, token.VAR, token.CONST:
+		case token.EOF:
 			return lines
 		case token.COMMENT:
 			if i := parseIgnore(lit); i != nil {
@@ -145,41 +152,4 @@ func Imports(path string) ([]Import, error) {
 		imports = append(imports, Import{Path: p, Pos: pos, Ignore: ignored[pos.Line]})
 	}
 	return imports, err
-}
-
-// Declared returns the names a Go file adds to its package: top-level
-// declarations, methods, and the fields and methods inside type declarations.
-func Declared(path string) []string {
-	f, _ := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
-	if f == nil {
-		return nil
-	}
-	var names []string
-	add := func(ids ...*ast.Ident) {
-		for _, id := range ids {
-			names = append(names, id.Name)
-		}
-	}
-	for _, d := range f.Decls {
-		switch d := d.(type) {
-		case *ast.FuncDecl:
-			add(d.Name)
-		case *ast.GenDecl:
-			for _, spec := range d.Specs {
-				switch spec := spec.(type) {
-				case *ast.ValueSpec:
-					add(spec.Names...)
-				case *ast.TypeSpec:
-					add(spec.Name)
-					ast.Inspect(spec.Type, func(n ast.Node) bool {
-						if field, ok := n.(*ast.Field); ok {
-							add(field.Names...)
-						}
-						return true
-					})
-				}
-			}
-		}
-	}
-	return names
 }

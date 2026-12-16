@@ -50,25 +50,30 @@ func (l *linter) runBuild(ctx context.Context, t config.Target) error {
 		if needsCgo[p.ImportPath] && len(p.GoFiles) == 0 {
 			continue // there is nothing to inspect without cgo
 		}
-		l.checkPackage(g, p, t)
+		l.checkPackage(g, p, t, nil)
 	}
 	return nil
 }
 
-func (l *linter) checkPackage(g *graph, p *golist.Package, t config.Target) {
+// checkPackage checks the files of p, except for those in skip. The graph tells
+// how the package gets into the build.
+func (l *linter) checkPackage(g *graph, p *golist.Package, t config.Target, skip []string) {
 	if p.Error != nil {
 		l.addError(p.ImportPath, t.String(), p.Error.String())
 	}
+	files := func(lists ...[]string) []string {
+		return slices.DeleteFunc(join(p.Dir, lists...), func(f string) bool { return slices.Contains(skip, f) })
+	}
 	s := fileSet{
-		pkg:        p.ImportPath,
-		via:        g.via(p.ImportPath),
-		target:     t.String(),
-		dependency: g.isDependency(p),
-		goFiles:    join(p.Dir, p.GoFiles, p.CgoFiles),
-		c:          join(p.Dir, p.CFiles, p.CXXFiles, p.MFiles, p.FFiles, p.SwigFiles, p.SwigCXXFiles),
-		headers:    join(p.Dir, p.HFiles),
-		asm:        join(p.Dir, p.SFiles),
-		objects:    join(p.Dir, p.SysoFiles),
+		pkg:           p.ImportPath,
+		via:           g.via(p.ImportPath),
+		target:        t.String(),
+		honorComments: g.honorsComments(g.pkgs[p.ImportPath]),
+		goFiles:       files(p.GoFiles, p.CgoFiles),
+		c:             files(p.CFiles, p.CXXFiles, p.MFiles, p.FFiles, p.SwigFiles, p.SwigCXXFiles),
+		headers:       files(p.HFiles),
+		asm:           files(p.SFiles),
+		objects:       files(p.SysoFiles),
 	}
 	// Without C code in the build, headers are unused or belong to assembly.
 	if len(s.c) == 0 && len(p.CgoFiles) == 0 {

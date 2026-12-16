@@ -122,7 +122,7 @@ func TestBuildWithoutFallback(t *testing.T) {
 			"a/b.go": "package a\n",
 			"b/b.go": "package b\n\nimport \"example.com/m/a\"\n\nfunc G() { a.F() }\n",
 		})
-		expect(t, run(t, dir, linux(false)), "no-cgo example.com/m/b .:0")
+		expect(t, run(t, dir, linux(false)), "no-cgo example.com/m/a a.go:3")
 	})
 	t.Run("rule disabled", func(t *testing.T) {
 		c := linux(false)

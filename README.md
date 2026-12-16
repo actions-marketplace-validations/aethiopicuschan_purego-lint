@@ -98,7 +98,8 @@ and keep the others, use `exceptions` instead.
   in a directory.
 
 In `build` mode, problems caused by the absence of excluded cgo files are not
-reported either.
+reported either. An excluded file that the go command cannot parse still causes
+an error, because its package cannot be built.
 
 ### Ignoring a line
 
@@ -159,7 +160,11 @@ this covers headers in the same directory as assembly files and no C code.
 **`build`** inspects the files the go command selects for each target. Test
 files are not inspected. Optional cgo code is allowed when the target sets
 `cgo: false` and the package compiles without it. To verify that, `no-cgo`
-type-checks the packages that depend on files that are only built with cgo.
+type-checks the packages that depend on files that are only built with cgo. A
+file is reported if something needs its declarations. Problems that only the
+assembler or the linker would find, such as `//go:linkname` to a file that needs
+cgo, are not detected. Compile errors that have nothing to do with cgo are not
+reported.
 
 Compiling does not prove that a package works. `github.com/mattn/go-sqlite3`,
 for example, compiles without cgo but only returns errors. Use `files` mode or a

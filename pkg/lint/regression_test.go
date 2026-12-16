@@ -98,12 +98,7 @@ func TestUnrelatedCompileError(t *testing.T) {
 		"a/nocgo.go": "//go:build !cgo\n\npackage a\n\nfunc F() {}\n",
 		"b/b.go":     "package b\n\nimport \"example.com/m/a\"\n\nfunc G() int { a.F(); return \"\" }\n",
 	})
-	c := linux(false)
-	c.Exceptions = []config.Exception{{Rule: rule.NoCgo, Package: "example.com/m/b", Reason: "test"}}
-	r := run(t, dir, c)
-	if len(r.Violations) != 0 || len(r.Errors) != 1 || r.Errors[0].Package != "example.com/m/b" {
-		t.Errorf("violations = %+v, errors = %+v", r.Violations, r.Errors)
-	}
+	expect(t, run(t, dir, linux(false)))
 }
 
 func TestExceptedCgoPackageIsStillInspected(t *testing.T) {
