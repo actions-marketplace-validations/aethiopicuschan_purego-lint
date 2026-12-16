@@ -1,0 +1,52 @@
+name: "PureGo Lint"
+description: "Check that a Go module is pure Go. Requires Go to be installed, for example with actions/setup-go"
+
+inputs:
+  packages:
+    description: "Package patterns to inspect, separated by whitespace. Defaults to ./..."
+    required: false
+    default: ""
+  config:
+    description: "Path to the configuration file, relative to working-directory. Defaults to the nearest .purego.yaml"
+    required: false
+    default: ""
+  working-directory:
+    description: "Directory to run in"
+    required: false
+    default: "."
+
+runs:
+  using: "composite"
+  steps:
+    - name: Build purego-lint
+      shell: bash
+      # Keep the settings of the inspected project out of the build.
+      env:
+        CGO_ENABLED: "0"
+        GOARCH: ""
+        GOFLAGS: ""
+        GOOS: ""
+        GOTOOLCHAIN: auto
+        GOWORK: "off"
+      run: |
+        cd "$GITHUB_ACTION_PATH"
+        go build -buildvcs=false -o "$RUNNER_TEMP/purego-lint/" .
+
+    - name: Run purego-lint
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        INPUT_PACKAGES: ${{ inputs.packages }}
+        INPUT_CONFIG: ${{ inputs.config }}
+      run: |
+        args=(-format github)
+        if [[ -n "$INPUT_CONFIG" ]]; then
+          args+=(-config "$INPUT_CONFIG")
+        fi
+        # Split on whitespace without expanding globs. read fails at the end of input.
+        read -r -d '' -a packages <<< "$INPUT_PACKAGES" || true
+        "$RUNNER_TEMP/purego-lint/purego-lint" "${args[@]}" -- "${packages[@]}"
+
+branding:
+  icon: "check-circle"
+  color: "blue"

@@ -27,13 +27,14 @@ jobs:
           fetch-depth: 0
 
       - id: filter
-        uses: dorny/paths-filter@v2
+        uses: dorny/paths-filter@v4
         with:
           filters: |
             go:
               - '**/*.go'
               - 'go.mod'
               - 'go.sum'
+              - 'action.yaml'
               - '.github/workflows/ci.yaml'
 
       - name: Compute Go diff (FAST)
@@ -183,3 +184,47 @@ jobs:
           CGO_ENABLED: 0
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
+
+  action:
+    needs: [changes, go-test]
+    if: needs.changes.outputs.go == 'true'
+    name: Action (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Inspect this repository
+        uses: ./
+
+      - name: Create a module that uses cgo
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/cgo"
+          cd "$RUNNER_TEMP/cgo"
+          go mod init example.com/cgo
+          printf 'package cgo\n\nimport "C"\n' > cgo.go
+
+      - name: Inspect a module that uses cgo
+        id: cgo
+        continue-on-error: true
+        uses: ./
+        with:
+          packages: . ./...
+          working-directory: ${{ runner.temp }}/cgo
+
+      - name: Check that the violation was found
+        shell: bash
+        run: test "${{ steps.cgo.outcome }}" = failure

@@ -7,6 +7,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"slices"
 
 	"github.com/aethiopicuschan/purego-lint/internal/report"
 	"github.com/aethiopicuschan/purego-lint/pkg/config"
@@ -30,7 +32,7 @@ func Run(ctx context.Context, dir string, args []string, stdout, stderr io.Write
 	flags := flag.NewFlagSet("purego-lint", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	configPath := flags.String("config", "", "configuration `file` (default: nearest "+config.FileName+" up to the module root)")
-	format := flags.String("format", "text", "output `format`: text or json")
+	format := flags.String("format", "text", "output `format`: text, json or github")
 	flags.Usage = func() {
 		_, _ = fmt.Fprintln(stderr, "usage: purego-lint [flags] [packages]")
 		flags.PrintDefaults()
@@ -40,7 +42,7 @@ func Run(ctx context.Context, dir string, args []string, stdout, stderr io.Write
 	} else if err != nil {
 		return ExitError
 	}
-	if *format != "text" && *format != "json" {
+	if !slices.Contains([]string{"text", "json", "github"}, *format) {
 		return fail(fmt.Errorf("unknown format %q", *format))
 	}
 
@@ -63,9 +65,16 @@ func Run(ctx context.Context, dir string, args []string, stdout, stderr io.Write
 	if err != nil {
 		return fail(err)
 	}
-	if *format == "json" {
+	switch *format {
+	case "json":
 		err = report.JSON(stdout, result)
-	} else {
+	case "github":
+		root := os.Getenv("GITHUB_WORKSPACE")
+		if root == "" {
+			root = dir
+		}
+		err = report.GitHub(stdout, root, result)
+	default:
 		err = report.Text(stdout, stderr, dir, result)
 	}
 	switch {

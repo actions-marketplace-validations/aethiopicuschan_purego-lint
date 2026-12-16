@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/aethiopicuschan/purego-lint/pkg/config"
 	"github.com/aethiopicuschan/purego-lint/pkg/lint"
 )
 
@@ -24,20 +25,7 @@ func JSON(w io.Writer, r *lint.Result) error {
 func Text(out, diag io.Writer, dir string, r *lint.Result) error {
 	var b strings.Builder
 	for _, v := range r.Violations {
-		pos := v.Package
-		if v.File != "" {
-			pos = shorten(dir, v.File)
-		}
-		if v.Line > 0 {
-			pos = fmt.Sprintf("%s:%d:%d", pos, v.Line, v.Column)
-		}
-		fmt.Fprintf(&b, "%s: %s (%s)\n", pos, v.Message, v.Rule)
-		if len(v.Targets) > 0 {
-			fmt.Fprintf(&b, "    targets: %s\n", strings.Join(v.Targets, " "))
-		}
-		if len(v.Via) > 0 {
-			fmt.Fprintf(&b, "    via: %s\n", strings.Join(v.Via, " -> "))
-		}
+		fmt.Fprintf(&b, "%s: %s (%s)%s\n", location(dir, v), v.Message, v.Rule, details(v))
 	}
 	if _, err := io.WriteString(out, b.String()); err != nil {
 		return err
@@ -45,21 +33,52 @@ func Text(out, diag io.Writer, dir string, r *lint.Result) error {
 
 	b.Reset()
 	for _, e := range r.Errors {
-		b.WriteString("error: ")
-		if e.Package != "" {
-			b.WriteString(e.Package + ": ")
-		}
-		b.WriteString(e.Message)
-		if e.Target != "" {
-			b.WriteString(" [" + e.Target + "]")
-		}
-		b.WriteByte('\n')
+		fmt.Fprintf(&b, "error: %s\n", errorText(e))
 	}
 	for _, e := range r.UnusedExceptions {
-		fmt.Fprintf(&b, "warning: unused exception: rule %s, package %s\n", e.Rule, e.Package)
+		fmt.Fprintf(&b, "warning: %s\n", unusedText(e))
 	}
 	_, err := io.WriteString(diag, b.String())
 	return err
+}
+
+// location returns the position of a violation, or its package if unknown.
+func location(dir string, v lint.Violation) string {
+	if v.File == "" {
+		return v.Package
+	}
+	file := shorten(dir, v.File)
+	if v.Line > 0 {
+		return fmt.Sprintf("%s:%d:%d", file, v.Line, v.Column)
+	}
+	return file
+}
+
+// details returns the indented lines shown below a violation.
+func details(v lint.Violation) string {
+	var s string
+	if len(v.Targets) > 0 {
+		s += "\n    targets: " + strings.Join(v.Targets, " ")
+	}
+	if len(v.Via) > 0 {
+		s += "\n    via: " + strings.Join(v.Via, " -> ")
+	}
+	return s
+}
+
+func errorText(e lint.PackageError) string {
+	s := e.Message
+	if e.Package != "" {
+		s = e.Package + ": " + s
+	}
+	if e.Target != "" {
+		s += " [" + e.Target + "]"
+	}
+	return s
+}
+
+func unusedText(e config.Exception) string {
+	return fmt.Sprintf("unused exception: rule %s, package %s", e.Rule, e.Package)
 }
 
 func shorten(dir, file string) string {

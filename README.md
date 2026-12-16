@@ -19,13 +19,33 @@ The `go` command must be available in `PATH`.
 | Flag             | Description                                                                                  |
 | ---------------- | -------------------------------------------------------------------------------------------- |
 | `-config file`   | Configuration file. Defaults to the nearest `.purego.yaml`, searching up to the module root. |
-| `-format format` | `text` (default) or `json`.                                                                  |
+| `-format format` | `text` (default), `json`, or `github` for GitHub Actions annotations.                        |
 
 | Exit code | Meaning                                                    |
 | --------- | ---------------------------------------------------------- |
 | 0         | No violations                                              |
 | 1         | Violations found                                           |
 | 2         | Invalid configuration, or something could not be inspected |
+
+## GitHub Actions
+
+```yaml
+steps:
+  - uses: actions/checkout@v4
+  - uses: actions/setup-go@v5
+    with:
+      go-version-file: go.mod
+  - uses: aethiopicuschan/purego-lint@v1.0.0
+```
+
+Violations are shown as annotations on the affected lines. The action runs on
+Linux, macOS and Windows runners, and needs Go to be installed.
+
+| Input | Description |
+|---|---|
+| `packages` | Package patterns, separated by whitespace. Defaults to `./...`. |
+| `config` | Configuration file, relative to `working-directory`. Defaults to the nearest `.purego.yaml`. |
+| `working-directory` | Directory to run in. Defaults to the repository root. |
 
 ## Configuration
 
