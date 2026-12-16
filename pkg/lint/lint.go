@@ -89,6 +89,13 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 		violations: map[violationKey]*Violation{},
 		used:       make([]bool, len(cfg.Exceptions)),
 	}
+	if len(cfg.Exclude.Files) > 0 {
+		mod, err := golist.MainModule(ctx, dir)
+		if err != nil {
+			return nil, fmt.Errorf("finding the module root for exclude.files: %w", err)
+		}
+		l.root = mod.Dir
+	}
 	if cfg.Mode == config.ModeFiles {
 		err = l.runFiles(ctx, targets)
 	} else {
@@ -137,6 +144,7 @@ type violationKey struct {
 type linter struct {
 	cfg        *config.Config
 	dir        string
+	root       string // module root, only set if files are excluded
 	patterns   []string
 	violations map[violationKey]*Violation
 	errors     []PackageError
@@ -169,6 +177,16 @@ func (l *linter) add(v Violation, target string) bool {
 		known.Targets = append(known.Targets, target)
 	}
 	return true
+}
+
+// excludesFile reports whether the configuration excludes a file, given as an
+// absolute path.
+func (l *linter) excludesFile(file string) bool {
+	if l.root == "" {
+		return false
+	}
+	rel, err := filepath.Rel(l.root, file)
+	return err == nil && filepath.IsLocal(rel) && l.cfg.Exclude.MatchesFile(filepath.ToSlash(rel))
 }
 
 func (l *linter) addError(pkg, target, message string) {

@@ -63,6 +63,12 @@ func TestParseErrors(t *testing.T) {
 		"exception rule":    {"version: 1\nexceptions: [{rule: x, package: a, reason: r}]", `unknown rule "x"`},
 		"exception reason":  {"version: 1\nexceptions: [{rule: no-cgo, package: a}]", "reason is required"},
 		"exception package": {"version: 1\nexceptions: [{rule: no-cgo, package: a/.../b, reason: r}]", "must be an import path"},
+		"exclude key":       {"version: 1\nexclude: {file: [a]}", "field file not found"},
+		"exclude package":   {"version: 1\nexclude: {packages: [./a]}", "exclude.packages[0]"},
+		"exclude parent":    {"version: 1\nexclude: {files: [../a.go]}", "exclude.files[0]"},
+		"exclude absolute":  {"version: 1\nexclude: {files: [/a.go]}", "exclude.files[0]"},
+		"exclude directory": {"version: 1\nexclude: {files: [a/]}", "exclude.files[0]"},
+		"exclude syntax":    {"version: 1\nexclude: {files: ['a/[.go']}", "exclude.files[0]"},
 		"two documents":     {"version: 1\n---\nversion: 1", "only one YAML document"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -116,5 +122,32 @@ func TestFind(t *testing.T) {
 	write(want)
 	if got, err := Find(sub); err != nil || got != want {
 		t.Errorf("Find = %q, %v, want %q", got, err, want)
+	}
+}
+
+func TestExcludeMatchesFile(t *testing.T) {
+	for _, tt := range []struct {
+		pattern, name string
+		want          bool
+	}{
+		{"a.go", "a.go", true},
+		{"a.go", "x/a.go", false},
+		{"*.go", "x/a.go", false},
+		{"x/*.go", "x/a.go", true},
+		{"x", "x/a.go", false},
+		{"x/**", "x/a.go", true},
+		{"x/**", "x/y/a.go", true},
+		{"x/**", "xy/a.go", false},
+		{"**/a.go", "a.go", true},
+		{"**/a.go", "x/y/a.go", true},
+		{"**/a.go", "x/ba.go", false},
+		{"x/**/a.go", "x/a.go", true},
+		{"x/**/**/a.go", "x/y/z/a.go", true},
+		{"x/**/y/*.go", "x/1/y/2/y/a.go", true},
+		{"**", "x/a.go", true},
+	} {
+		if got := (Exclude{Files: []string{tt.pattern}}).MatchesFile(tt.name); got != tt.want {
+			t.Errorf("%q matches %q = %v, want %v", tt.pattern, tt.name, got, tt.want)
+		}
 	}
 }

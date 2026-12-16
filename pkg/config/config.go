@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -65,13 +66,65 @@ type Exception struct {
 
 // Matches reports whether the exception applies to the rule and package.
 func (e Exception) Matches(id rule.ID, importPath string) bool {
-	if e.Rule != id {
-		return false
-	}
-	if prefix, ok := strings.CutSuffix(e.Package, "/..."); ok {
+	return e.Rule == id && matchPackage(e.Package, importPath)
+}
+
+func matchPackage(pattern, importPath string) bool {
+	if prefix, ok := strings.CutSuffix(pattern, "/..."); ok {
 		return importPath == prefix || strings.HasPrefix(importPath, prefix+"/")
 	}
-	return importPath == e.Package
+	return importPath == pattern
+}
+
+// Exclude selects code that is not inspected at all.
+type Exclude struct {
+	// Packages lists import paths. A trailing "/..." also matches subpackages.
+	Packages []string `yaml:"packages" json:"packages,omitempty"`
+	// Files lists slash-separated patterns relative to the root of the main
+	// module. Each element uses the syntax of path.Match, and "**" matches any
+	// number of directories.
+	Files []string `yaml:"files" json:"files,omitempty"`
+}
+
+// MatchesPackage reports whether the package is excluded.
+func (e Exclude) MatchesPackage(importPath string) bool {
+	return slices.ContainsFunc(e.Packages, func(p string) bool { return matchPackage(p, importPath) })
+}
+
+// MatchesFile reports whether the file is excluded. The name is
+// slash-separated and relative to the root of the main module.
+func (e Exclude) MatchesFile(name string) bool {
+	elems := strings.Split(name, "/")
+	return slices.ContainsFunc(e.Files, func(p string) bool {
+		return matchElems(strings.Split(p, "/"), elems)
+	})
+}
+
+func matchElems(pattern, name []string) bool {
+	for len(pattern) > 0 {
+		if pattern[0] == "**" {
+			for len(pattern) > 1 && pattern[1] == "**" {
+				pattern = pattern[1:]
+			}
+			if len(pattern) == 1 {
+				return len(name) > 0
+			}
+			for i := range name {
+				if matchElems(pattern[1:], name[i:]) {
+					return true
+				}
+			}
+			return false
+		}
+		if len(name) == 0 {
+			return false
+		}
+		if ok, err := path.Match(pattern[0], name[0]); !ok || err != nil {
+			return false
+		}
+		pattern, name = pattern[1:], name[1:]
+	}
+	return len(name) == 0
 }
 
 // Config controls a lint run. Use Default as the starting point when building
@@ -88,6 +141,7 @@ type Config struct {
 	// Rules overrides the default state of individual rules.
 	Rules      map[rule.ID]bool
 	Exceptions []Exception
+	Exclude    Exclude
 }
 
 // Default returns the configuration used when no file is present.
@@ -153,7 +207,27 @@ func (c *Config) Validate() error {
 			add("exceptions[%d]: reason is required", i)
 		}
 	}
+	for i, p := range c.Exclude.Packages {
+		if !validPackage(strings.TrimSuffix(p, "/...")) {
+			add("exclude.packages[%d]: must be an import path, optionally ending in \"/...\", got %q", i, p)
+		}
+	}
+	for i, p := range c.Exclude.Files {
+		if !validFilePattern(p) {
+			add("exclude.files[%d]: must be a valid pattern relative to the module root, got %q", i, p)
+		}
+	}
 	return errors.Join(errs...)
+}
+
+func validFilePattern(p string) bool {
+	if p == "" || p == "." || p != path.Clean(p) || p[0] == '/' || p == ".." || strings.HasPrefix(p, "../") {
+		return false
+	}
+	return !slices.ContainsFunc(strings.Split(p, "/"), func(elem string) bool {
+		_, err := path.Match(elem, "")
+		return err != nil
+	})
 }
 
 func validTag(tag string) bool {
@@ -184,6 +258,7 @@ type file struct {
 	Dependencies *bool             `yaml:"dependencies"`
 	Rules        map[rule.ID]*bool `yaml:"rules"`
 	Exceptions   []Exception       `yaml:"exceptions"`
+	Exclude      Exclude           `yaml:"exclude"`
 }
 
 // Parse reads and validates a YAML configuration. Unknown keys are errors.
@@ -205,6 +280,7 @@ func Parse(r io.Reader) (*Config, error) {
 	c.Version = f.Version
 	c.Targets = f.Targets
 	c.Exceptions = f.Exceptions
+	c.Exclude = f.Exclude
 	if f.Mode != nil {
 		c.Mode = *f.Mode
 	}

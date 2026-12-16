@@ -39,7 +39,7 @@ func (l *linter) runFiles(ctx context.Context, targets []config.Target) error {
 			// The walk skips some directories, such as testdata, whose packages
 			// are part of the build if something imports them.
 			inModule := p.Module != nil && p.Module.Path == mod.Path
-			if visited[p.ImportPath] || !inModule && !l.cfg.Dependencies {
+			if visited[p.ImportPath] || !inModule && !l.cfg.Dependencies || l.cfg.Exclude.MatchesPackage(p.ImportPath) {
 				continue
 			}
 			if p.Dir == "" {
@@ -144,7 +144,9 @@ func (l *linter) walkModule(ctx context.Context, mod *golist.Module) (map[string
 		}
 		pkg := path.Join(mod.Path, slashed)
 		visited[pkg] = true
-		l.checkDir(pkg, nil, filepath.Join(mod.Dir, rel), names)
+		if !l.cfg.Exclude.MatchesPackage(pkg) {
+			l.checkDir(pkg, nil, filepath.Join(mod.Dir, rel), names)
+		}
 		return nil
 	})
 	return visited, err

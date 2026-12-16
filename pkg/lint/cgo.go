@@ -23,6 +23,8 @@ type cgoCheck struct {
 
 	// hidden maps import paths to the files that are only built with cgo.
 	hidden map[string][]string
+	// excluded is like hidden, for files the configuration excludes.
+	excluded map[string][]string
 	// found collects the import paths of packages that need cgo.
 	found map[string]bool
 	// unmatched holds the pattern warnings of the listing with cgo enabled.
@@ -37,16 +39,21 @@ func (c *cgoCheck) run(ctx context.Context) error {
 		return err
 	}
 	c.on, c.unmatched = newGraph(pkgs), unmatched
-	c.hidden = map[string][]string{}
+	c.hidden, c.excluded = map[string][]string{}, map[string][]string{}
 	for _, p := range c.on.order {
 		var visible []string
 		if off := c.off.pkgs[p.ImportPath]; off != nil {
 			visible = join(off.Dir, off.GoFiles)
 		}
 		for _, f := range join(p.Dir, p.CgoFiles, p.GoFiles, p.SwigFiles, p.SwigCXXFiles) {
-			if !slices.Contains(visible, f) {
-				c.hidden[p.ImportPath] = append(c.hidden[p.ImportPath], f)
+			if slices.Contains(visible, f) {
+				continue
 			}
+			files := c.hidden
+			if c.cfg.Exclude.MatchesPackage(p.ImportPath) || c.excludesFile(f) {
+				files = c.excluded
+			}
+			files[p.ImportPath] = append(files[p.ImportPath], f)
 		}
 	}
 
@@ -68,7 +75,13 @@ func (c *cgoCheck) checkEmpty() {
 		} else if len(off.GoFiles) > 0 {
 			continue
 		}
-		if len(c.hidden[p.ImportPath]) == 0 || !c.inspects(g, off) {
+		if len(c.hidden[p.ImportPath]) == 0 {
+			if len(c.excluded[p.ImportPath]) > 0 {
+				c.found[p.ImportPath] = true // known to need cgo, but not reported
+			}
+			continue
+		}
+		if !c.inspects(g, off) {
 			continue
 		}
 		if c.report(p.ImportPath, g.via(p.ImportPath), "package has no Go files when cgo is disabled") {
@@ -95,7 +108,7 @@ func (c *cgoCheck) checkRuntimeCgo() {
 		for _, f := range join(p.Dir, p.GoFiles) {
 			imports, _ := source.Imports(f)
 			for _, i := range imports {
-				if i.Path == "runtime/cgo" {
+				if i.Path == "runtime/cgo" && !c.excludesFile(f) {
 					c.add(Violation{
 						Rule: rule.NoCgo, Package: p.ImportPath, Via: c.off.via(p.ImportPath),
 						File: f, Line: i.Pos.Line, Column: i.Pos.Column,
@@ -110,13 +123,14 @@ func (c *cgoCheck) checkRuntimeCgo() {
 // checkCompile reports packages that use something declared in a hidden file.
 // Compiling is slow, so it only happens when a hidden file could matter.
 func (c *cgoCheck) checkCompile(ctx context.Context) error {
-	affected := map[string][]string{}
+	affected, excluded := map[string][]string{}, map[string][]string{}
 	for _, p := range c.off.order {
 		if len(p.GoFiles) == 0 || !c.inspects(c.off, p) {
 			continue
 		}
 		for _, dep := range c.off.reachable(p) {
 			affected[p.ImportPath] = append(affected[p.ImportPath], c.hidden[dep.ImportPath]...)
+			excluded[p.ImportPath] = append(excluded[p.ImportPath], c.excluded[dep.ImportPath]...)
 		}
 		if len(affected[p.ImportPath]) == 0 {
 			delete(affected, p.ImportPath)
@@ -136,7 +150,7 @@ func (c *cgoCheck) checkCompile(ctx context.Context) error {
 		}
 		if reason := missingDeclaration(p.Error.Err, affected[p.ImportPath]); reason != "" {
 			c.report(p.ImportPath, c.off.via(p.ImportPath), "package does not compile when cgo is disabled: "+reason)
-		} else {
+		} else if missingDeclaration(p.Error.Err, excluded[p.ImportPath]) == "" {
 			c.addError(p.ImportPath, c.target.String(), p.Error.String())
 		}
 	}

@@ -76,6 +76,29 @@ exceptions:
 Unknown keys and rule names are errors. Exceptions need a reason, and unused
 ones are reported as warnings.
 
+### Excluding code
+
+```yaml
+exclude:
+  packages:
+    - example.com/app/internal/legacy/...
+  files:
+    - internal/gen/**
+    - "**/*_generated.go"
+```
+
+Excluded packages and files are not inspected by any rule. To allow a single rule
+and keep the others, use `exceptions` instead.
+
+- `packages` takes import paths, including those of dependencies. `/...` also
+  matches subpackages. What an excluded package imports is still inspected.
+- `files` takes patterns relative to the module root. `*` matches within one path
+  element, and `**` matches any number of directories. Use `dir/**` for everything
+  in a directory.
+
+In `build` mode, problems caused by the absence of excluded cgo files are not
+reported either.
+
 ### Rules
 
 | Rule               | Forbids                                     | Default |

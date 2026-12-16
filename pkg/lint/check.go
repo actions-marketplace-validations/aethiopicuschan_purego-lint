@@ -3,6 +3,7 @@ package lint
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 
 	"github.com/aethiopicuschan/purego-lint/internal/source"
 	"github.com/aethiopicuschan/purego-lint/pkg/rule"
@@ -21,6 +22,9 @@ type fileSet struct {
 }
 
 func (l *linter) checkFiles(s fileSet) {
+	for _, files := range []*[]string{&s.goFiles, &s.c, &s.headers, &s.asm, &s.objects} {
+		*files = slices.DeleteFunc(*files, l.excludesFile)
+	}
 	whole := func(id rule.ID, kind string, files []string) {
 		for _, f := range files {
 			l.add(Violation{

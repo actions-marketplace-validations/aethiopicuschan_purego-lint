@@ -77,7 +77,7 @@ func (l *linter) checkPackage(g *graph, p *golist.Package, t config.Target) {
 }
 
 func (l *linter) inspects(g *graph, p *golist.Package) bool {
-	return l.cfg.Dependencies || !g.isDependency(p)
+	return !l.cfg.Exclude.MatchesPackage(p.ImportPath) && (l.cfg.Dependencies || !g.isDependency(p))
 }
 
 func join(dir string, lists ...[]string) []string {
