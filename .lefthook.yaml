@@ -1,0 +1,27 @@
+pre-commit:
+  parallel: true
+  commands:
+    go-lint:
+      run: |
+        staticcheck ./...
+    go-fix:
+      run: |
+        go fix -diff ./...
+    go-mod:
+      run: go mod tidy -diff
+    go-mod-verify:
+      run: go mod verify > /dev/null
+    go-fmt:
+      run: |
+        unformatted=$(find . -type f -name '*.go' -exec gofmt -l {} +)
+        if [ -n "$unformatted" ]; then
+          echo "The following files are not properly formatted:"
+          echo "$unformatted"
+          exit 1
+        fi
+    typos:
+      run: typos
+    goimportsruler:
+      run: goimportsruler .
+    gitleaks:
+      run: gitleaks dir -v --no-banner -l warn .

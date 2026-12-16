@@ -1,0 +1,60 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/aethiopicuschan/purego-lint/pkg/lint"
+)
+
+func TestRun(t *testing.T) {
+	t.Setenv("GOFLAGS", "")
+	t.Setenv("GOWORK", "off")
+	dir := t.TempDir()
+	write := func(name, data string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(wantCode int, args ...string) (string, string) {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := Run(t.Context(), dir, args, &stdout, &stderr); code != wantCode {
+			t.Errorf("%q: exit code %d, want %d\n%s%s", args, code, wantCode, &stdout, &stderr)
+		}
+		return stdout.String(), stderr.String()
+	}
+
+	write("go.mod", "module example.com/m\n\ngo 1.21\n")
+	write("a.go", "package m\n\nimport _ \"unsafe\"\n")
+	run(ExitOK)
+	run(ExitOK, "-h")
+	run(ExitError, "-format", "xml")
+	run(ExitError, "-config", "missing.yaml")
+
+	write(".purego.yaml", "version: 1\nrules: {no-unsafe: true}\n")
+	stdout, _ := run(ExitViolations)
+	if want := "a.go:3:8: import \"unsafe\" is not allowed (no-unsafe)\n"; !strings.HasPrefix(stdout, want) {
+		t.Errorf("stdout = %q, want prefix %q", stdout, want)
+	}
+	stdout, _ = run(ExitViolations, "-format", "json")
+	var r lint.Result
+	if err := json.Unmarshal([]byte(stdout), &r); err != nil || len(r.Violations) != 1 {
+		t.Errorf("JSON output: %v\n%s", err, stdout)
+	}
+
+	write("b.go", "package m\n\nimport _ \"example.com/missing\"\n")
+	if _, stderr := run(ExitError); !strings.Contains(stderr, "example.com/missing") {
+		t.Errorf("stderr = %q", stderr)
+	}
+
+	write(".purego.yaml", "version: 1\nrules: {no-such-rule: true}\n")
+	if _, stderr := run(ExitError); !strings.Contains(stderr, "unknown rule") {
+		t.Errorf("stderr = %q", stderr)
+	}
+}

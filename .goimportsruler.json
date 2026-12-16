@@ -1,0 +1,10 @@
+{
+    "rules": [
+        {
+            "name": "Ban cgo",
+            "description": "Disallow cgo usage in the project",
+            "sources": ["**"],
+            "disallow": ["C"]
+        }
+    ]
+}
