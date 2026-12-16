@@ -110,7 +110,7 @@ jobs:
           args: "."
 
       # --- PureGo Lint
-      - uses: aethiopicuschan/purego-lint@v1.0.0
+      - uses: aethiopicuschan/purego-lint@v1
 
       # ---- typos
       - uses: crate-ci/typos@v1.39.2
