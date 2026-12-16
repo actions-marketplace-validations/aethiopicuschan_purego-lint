@@ -40,8 +40,14 @@ func TestRun(t *testing.T) {
 	if stdout, _ := run(cli.ExitOK, "--version"); !strings.HasPrefix(stdout, "purego-lint version ") {
 		t.Errorf("version = %q", stdout)
 	}
-	if _, stderr := run(cli.ExitError, "--no-such-flag"); stderr != "purego-lint: unknown flag: --no-such-flag\n" {
-		t.Errorf("stderr = %q", stderr)
+	if stdout, stderr := run(cli.ExitError, "--no-such-flag"); stdout != "" || stderr != "purego-lint: unknown flag: --no-such-flag\n" {
+		t.Errorf("stdout = %q, stderr = %q", stdout, stderr)
+	}
+	// Names of cobra's default commands are packages too.
+	for _, name := range []string{"completion", "help"} {
+		if _, stderr := run(cli.ExitError, name); !strings.Contains(stderr, name) {
+			t.Errorf("%s: stderr = %q", name, stderr)
+		}
 	}
 	run(cli.ExitError, "--format", "xml")
 	run(cli.ExitError, "--config", "missing.yaml")

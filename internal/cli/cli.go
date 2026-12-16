@@ -39,6 +39,8 @@ func Run(ctx context.Context, dir string, args []string, stdout, stderr io.Write
 		// Errors are reported below, in the requested format.
 		SilenceErrors: true,
 		SilenceUsage:  true,
+		// A package can be named completion.
+		CompletionOptions: cobra.CompletionOptions{DisableDefaultCmd: true},
 		RunE: func(cmd *cobra.Command, patterns []string) error {
 			var err error
 			code, err = inspect(cmd.Context(), dir, patterns, opts, stdout, stderr)
