@@ -49,7 +49,7 @@ jobs:
   release:
     needs: [test, action]
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       contents: write
     env:
@@ -72,6 +72,23 @@ jobs:
             args+=(--prerelease)
           fi
           gh release create "$TAG" "${args[@]}"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # Adds the binaries to the release, and updates the Homebrew tap. This
+      # runs before the major version tag moves, so that a failure leaves it.
+      - name: Publish with GoReleaser
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
 
       # Lets users follow a major version, as in purego-lint@v1.
       - name: Move the major version tag

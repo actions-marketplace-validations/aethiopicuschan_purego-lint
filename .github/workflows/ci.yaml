@@ -35,6 +35,7 @@ jobs:
               - 'go.mod'
               - 'go.sum'
               - 'action.yaml'
+              - '.goreleaser.yaml'
               - '.github/workflows/ci.yaml'
 
       - name: Compute Go diff (FAST)
@@ -111,6 +112,14 @@ jobs:
 
       # --- PureGo Lint
       - uses: aethiopicuschan/purego-lint@v1
+
+      # ---- GoReleaser
+      - name: GoReleaser check
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: check
 
       # ---- typos
       - uses: crate-ci/typos@v1.39.2
