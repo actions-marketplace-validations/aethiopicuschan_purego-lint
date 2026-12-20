@@ -27,3 +27,5 @@ pre-commit:
       run: gitleaks dir -v --no-banner -l warn .
     purego-lint:
       run: purego-lint --format github ./...
+    goreleaser:
+      run: goreleaser check

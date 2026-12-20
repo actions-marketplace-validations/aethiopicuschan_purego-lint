@@ -8,10 +8,20 @@
 
 A linter that checks that a Go module is pure Go. "Pure Go" means different things to different projects, so a configuration file decides what is forbidden.
 
+## Installation
+
+```sh
+# Install the latest release
+go install github.com/aethiopicuschan/purego-lint@latest
+
+# Install from homebrew
+brew tap aethiopicuschan/tap
+brew install aethiopicuschan/tap/purego-lint
+```
+
 ## Usage
 
 ```sh
-go install github.com/aethiopicuschan/purego-lint@latest
 purego-lint ./...
 ```
 
