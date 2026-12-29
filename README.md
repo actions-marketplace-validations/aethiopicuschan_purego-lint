@@ -23,7 +23,15 @@ brew install aethiopicuschan/tap/purego-lint
 
 ```sh
 purego-lint ./...
+purego-lint packages ./...
+purego-lint packages --show-exceptions ./...
 ```
+
+The `packages` subcommand prints each package with a violation once, using its
+import path. Add `--show-exceptions` to also print `.purego.yaml` entries that
+ignore each reported rule in that package. Replace the suggested reason with
+the reason for allowing the exception, then add the entries under the existing
+`exceptions:` key in your config (or create that key if needed).
 
 The `go` command must be available in `PATH`.
 

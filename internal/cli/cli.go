@@ -24,8 +24,9 @@ const (
 )
 
 type options struct {
-	config string
-	format string
+	config         string
+	format         string
+	showExceptions bool
 }
 
 // Run executes the command in dir and returns its exit code.
@@ -55,6 +56,33 @@ func Run(ctx context.Context, dir string, args []string, stdout, stderr io.Write
 	}
 	rootCmd.Flags().StringVar(&opts.config, "config", "", "configuration `file` (default: nearest "+config.FileName+" up to the module root)")
 	rootCmd.Flags().StringVar(&opts.format, "format", "text", "output `format`: text, json or github")
+	packagesCmd := &cobra.Command{
+		Use:   "packages [flags] [packages]",
+		Short: "List packages with violations",
+		Args:  cobra.ArbitraryArgs,
+		RunE: func(cmd *cobra.Command, patterns []string) error {
+			var err error
+			code, err = inspectPackages(cmd.Context(), dir, patterns, opts, stdout, stderr)
+			return err
+		},
+	}
+	packagesCmd.Flags().StringVar(&opts.config, "config", "", "configuration `file` (default: nearest "+config.FileName+" up to the module root)")
+	packagesCmd.Flags().BoolVar(&opts.showExceptions, "show-exceptions", false, "also print .purego.yaml exception entries for the violations")
+	rootCmd.AddCommand(packagesCmd)
+	helpCmd := &cobra.Command{
+		Use:    "help [packages]",
+		Hidden: true,
+		Args:   cobra.ArbitraryArgs,
+		RunE: func(cmd *cobra.Command, patterns []string) error {
+			patterns = append([]string{"help"}, patterns...)
+			var err error
+			code, err = inspect(cmd.Context(), dir, patterns, opts, stdout, stderr)
+			return err
+		},
+	}
+	helpCmd.Flags().StringVar(&opts.config, "config", "", "configuration `file` (default: nearest "+config.FileName+" up to the module root)")
+	helpCmd.Flags().StringVar(&opts.format, "format", "text", "output `format`: text, json or github")
+	rootCmd.SetHelpCommand(helpCmd)
 	rootCmd.SetOut(stdout)
 	rootCmd.SetErr(stderr)
 	// Cobra reads os.Args if the arguments are nil.
@@ -78,22 +106,7 @@ func inspect(ctx context.Context, dir string, patterns []string, opts options, s
 		return 0, fmt.Errorf("unknown format %q", opts.format)
 	}
 
-	path := opts.config
-	if path == "" {
-		var err error
-		if path, err = config.Find(dir); err != nil {
-			return 0, err
-		}
-	}
-	cfg := config.Default()
-	if path != "" {
-		var err error
-		if cfg, err = config.Load(path); err != nil {
-			return 0, err
-		}
-	}
-
-	result, err := lint.Run(ctx, lint.Options{Dir: dir, Patterns: patterns, Config: cfg})
+	result, err := runLint(ctx, dir, patterns, opts.config)
 	if err != nil {
 		return 0, err
 	}
@@ -114,6 +127,54 @@ func inspect(ctx context.Context, dir string, patterns []string, opts options, s
 		return ExitViolations, nil
 	}
 	return ExitOK, nil
+}
+
+// inspectPackages lists violating packages and optionally prints matching
+// exception entries for the configuration file.
+func inspectPackages(ctx context.Context, dir string, patterns []string, opts options, stdout, stderr io.Writer) (int, error) {
+	if opts.format != "text" {
+		return 0, fmt.Errorf("--format is not supported by the packages subcommand")
+	}
+	result, err := runLint(ctx, dir, patterns, opts.config)
+	if err != nil {
+		return 0, err
+	}
+	if err := report.Packages(stdout, stderr, result, opts.showExceptions); err != nil {
+		return 0, err
+	}
+	switch {
+	case len(result.Errors) > 0:
+		return ExitError, nil
+	case len(result.Violations) > 0:
+		return ExitViolations, nil
+	default:
+		return ExitOK, nil
+	}
+}
+
+// runLint loads the effective configuration and inspects the requested
+// packages.
+func runLint(ctx context.Context, dir string, patterns []string, configPath string) (*lint.Result, error) {
+	path := configPath
+	if path == "" {
+		var err error
+		if path, err = config.Find(dir); err != nil {
+			return nil, err
+		}
+	}
+	cfg := config.Default()
+	if path != "" {
+		var err error
+		if cfg, err = config.Load(path); err != nil {
+			return nil, err
+		}
+	}
+
+	result, err := lint.Run(ctx, lint.Options{Dir: dir, Patterns: patterns, Config: cfg})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 // repositoryRoot returns the directory annotation paths are relative to. The

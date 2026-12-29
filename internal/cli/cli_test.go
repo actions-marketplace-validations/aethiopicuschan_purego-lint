@@ -69,6 +69,14 @@ func TestRun(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &r); err != nil || len(r.Violations) != 1 {
 		t.Errorf("JSON output: %v\n%s", err, stdout)
 	}
+	if stdout, stderr := run(cli.ExitViolations, "packages"); stdout != "example.com/m\n" || stderr != "" {
+		t.Errorf("packages output = %q, stderr = %q", stdout, stderr)
+	}
+	if stdout, stderr := run(cli.ExitViolations, "packages", "--show-exceptions"); !strings.HasPrefix(stdout, "example.com/m\n\nexceptions:\n") ||
+		!strings.Contains(stdout, "rule: no-unsafe") ||
+		!strings.Contains(stdout, "package: example.com/m") || stderr != "" {
+		t.Errorf("packages --show-exceptions output = %q, stderr = %q", stdout, stderr)
+	}
 
 	write("b.go", "package m\n\nimport _ \"example.com/missing\"\n")
 	if _, stderr := run(cli.ExitError); !strings.Contains(stderr, "example.com/missing") {
