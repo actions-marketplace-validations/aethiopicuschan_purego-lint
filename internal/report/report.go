@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/aethiopicuschan/purego-lint/pkg/config"
 	"github.com/aethiopicuschan/purego-lint/pkg/lint"
@@ -31,7 +34,72 @@ func Text(out, diag io.Writer, dir string, r *lint.Result) error {
 		return err
 	}
 
-	b.Reset()
+	return diagnostics(diag, r)
+}
+
+// Packages writes the distinct packages with violations, one per line. When
+// showExceptions is true, it also writes YAML exception entries for every
+// violating rule/package pair.
+func Packages(out, diag io.Writer, r *lint.Result, showExceptions bool) error {
+	packages := make(map[string]struct{})
+	exceptions := make(map[config.Exception]struct{})
+	for _, v := range r.Violations {
+		packages[v.Package] = struct{}{}
+		if showExceptions {
+			exceptions[config.Exception{
+				Rule:    v.Rule,
+				Package: v.Package,
+				Reason:  "TODO: explain why this exception is needed",
+			}] = struct{}{}
+		}
+	}
+
+	packageNames := make([]string, 0, len(packages))
+	for name := range packages {
+		packageNames = append(packageNames, name)
+	}
+	slices.Sort(packageNames)
+	for _, name := range packageNames {
+		if _, err := fmt.Fprintln(out, name); err != nil {
+			return err
+		}
+	}
+
+	if showExceptions && len(exceptions) > 0 {
+		entries := make([]config.Exception, 0, len(exceptions))
+		for e := range exceptions {
+			entries = append(entries, e)
+		}
+		slices.SortFunc(entries, func(a, b config.Exception) int {
+			if a.Package < b.Package {
+				return -1
+			}
+			if a.Package > b.Package {
+				return 1
+			}
+			return strings.Compare(string(a.Rule), string(b.Rule))
+		})
+		data, err := yaml.Marshal(struct {
+			Exceptions []config.Exception `yaml:"exceptions"`
+		}{Exceptions: entries})
+		if err != nil {
+			return err
+		}
+		if len(packageNames) > 0 {
+			if _, err := fmt.Fprintln(out); err != nil {
+				return err
+			}
+		}
+		if _, err := out.Write(data); err != nil {
+			return err
+		}
+	}
+
+	return diagnostics(diag, r)
+}
+
+func diagnostics(diag io.Writer, r *lint.Result) error {
+	var b strings.Builder
 	for _, e := range r.Errors {
 		fmt.Fprintf(&b, "error: %s\n", errorText(e))
 	}
